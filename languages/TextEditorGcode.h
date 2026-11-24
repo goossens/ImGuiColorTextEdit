@@ -1,3 +1,10 @@
+//	TextEditor - A syntax highlighting text editor for Dear ImGui.
+//	Copyright (c) 2024-2026 Johan A. Goossens. All rights reserved.
+//
+//	This work is licensed under the terms of the MIT license.
+//	For a copy, see <https://opensource.org/licenses/MIT>.
+
+
 #pragma once
 
 
@@ -5,23 +12,21 @@
 //	TextEditorGcode
 //
 
+//	Contributed by Nathan Hartman (https://github.com/hartmannathan)
 
 struct TextEditorGcode {
-	static TextEditor::Iterator skipPosInteger(TextEditor::Iterator i, TextEditor::Iterator end)
-	{
+	static TextEditor::Iterator skipPosInteger(TextEditor::Iterator i, TextEditor::Iterator end) {
 		while ((i < end) && (*i >= '0') && (*i <= '9')) {
-			++i;
+			i++;
 		}
 
 		return i;
 	}
 
-
-	static TextEditor::Iterator skipInteger(TextEditor::Iterator i, TextEditor::Iterator end)
-	{
+	static TextEditor::Iterator skipInteger(TextEditor::Iterator i, TextEditor::Iterator end) {
 		if (i < end) {
 			if (*i == '-') {
-				++i;
+				i++;
 			}
 
 			i = skipPosInteger(i, end);
@@ -30,14 +35,12 @@ struct TextEditorGcode {
 		return i;
 	}
 
-
-	static TextEditor::Iterator skipReal(TextEditor::Iterator i, TextEditor::Iterator end)
-	{
+	static TextEditor::Iterator skipReal(TextEditor::Iterator i, TextEditor::Iterator end) {
 		i = skipInteger(i, end);
-		
+
 		if (i < end) {
 			if (*i == '.') {
-				++i;
+				i++;
 			}
 
 			i = skipPosInteger(i, end);
@@ -46,16 +49,14 @@ struct TextEditorGcode {
 		return i;
 	}
 
-
-	static TextEditor::Iterator tokenize(TextEditor::Iterator start, TextEditor::Iterator end, TextEditor::Color& color)
-	{
-		const TextEditor::Color colorGcode = TextEditor::Color::keyword;
-		const TextEditor::Color colorMcode = TextEditor::Color::keyword;
-		const TextEditor::Color colorXIcode = TextEditor::Color::customColor1;
-		const TextEditor::Color colorYJcode = TextEditor::Color::customColor4;
-		const TextEditor::Color colorZKcode = TextEditor::Color::customColor7;
-		const TextEditor::Color colorTFScode = TextEditor::Color::customColor5;
-		const TextEditor::Color colorOther = TextEditor::Color::customColor9;
+	static TextEditor::Iterator tokenize(TextEditor::Iterator start, TextEditor::Iterator end, TextEditor::Color& color) {
+		static constexpr auto colorGcode = TextEditor::Color::keyword;
+		static constexpr auto colorMcode = TextEditor::Color::keyword;
+		static constexpr auto colorXIcode = TextEditor::Color::customColor1;
+		static constexpr auto colorYJcode = TextEditor::Color::customColor4;
+		static constexpr auto colorZKcode = TextEditor::Color::customColor7;
+		static constexpr auto colorTFScode = TextEditor::Color::customColor5;
+		static constexpr auto colorOther = TextEditor::Color::customColor9;
 
 		TextEditor::Iterator i = start;
 		bool integerOnly = false;
@@ -101,7 +102,7 @@ struct TextEditorGcode {
 				break;
 		}
 
-		++i;
+		i++;
 
 		if (integerOnly) {
 			i = skipInteger(i, end);
@@ -109,10 +110,9 @@ struct TextEditorGcode {
 		else {
 			i = skipReal(i, end);
 		}
-	
+
 		return i;
 	}
-
 
 	static const TextEditor::Language* getDefinition() {
 		static bool initialized = false;
@@ -131,5 +131,3 @@ struct TextEditorGcode {
 		return &language;
 	}
 };
-
-

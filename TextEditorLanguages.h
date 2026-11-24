@@ -46,8 +46,8 @@ struct TextEditorLanguages {
 		TextEditor::RegisterLanguage("C", TextEditorC::getDefinition, {".c"});
 		TextEditor::RegisterLanguage("C++", TextEditorCpp::getDefinition, {".cpp", ".h", ".hpp"});
 		TextEditor::RegisterLanguage("C#", TextEditorCs::getDefinition, {".cs"});
+		TextEditor::RegisterLanguage("G-code", TextEditorGcode::getDefinition, {".gcode", ".nc", "ncc"});
 		TextEditor::RegisterLanguage("GLSL", TextEditorGlsl::getDefinition, {".glsl"});
-		TextEditor::RegisterLanguage("G-code", TextEditorGcode::getDefinition, {".gcode", ".nc"});
 		TextEditor::RegisterLanguage("HLSL", TextEditorHlsl::getDefinition, {".hlsl"});
 		TextEditor::RegisterLanguage("JSON", TextEditorJson::getDefinition, {".json"});
 		TextEditor::RegisterLanguage("Julia", TextEditorJulia::getDefinition, {".jl"});
