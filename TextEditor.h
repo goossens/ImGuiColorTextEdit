@@ -19,6 +19,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -48,6 +49,9 @@ public:
 
 	struct DocPos {
 		// represents the logical position of a glyph in a document expressed as a line number and glyph index (both zero-based)
+		// many API calls use these document positions and the user must ensure they are correct
+		// to avid problems caused by invalid positions, they are normalized (brought into range) before use
+		// this avoids crashes but most certainly does not have the desired effect
 		DocPos() = default;
 		DocPos(size_t line, size_t index) : line(line), index(index) {}
 
@@ -197,7 +201,7 @@ public:
 	inline std::u32string GetTextAsU32String() const { return document.getUnicodeText<char32_t>(); }
 #endif
 
-	// get part of text from editor as UTF-8 encoded strings
+	// get part of the editor's text as UTF-8 encoded strings
  	inline std::string GetSectionText(DocPos start, DocPos end) const { return document.getSectionText(normalizePos(start), normalizePos(end)); }
 	inline std::string GetSectionText(const DocSelection& selection) const { return document.getSectionText(selection); }
 	inline std::string GetCursorText(size_t cursor) const { return cursor < cursors.size() ? document.getSectionText(cursors[cursor].getSelectionStart(), cursors[cursor].getSelectionEnd()) : ""; }
@@ -206,11 +210,62 @@ public:
 	inline ImWchar GetCodePoint(DocPos pos) const { return document.getCodePoint(normalizePos(pos)); }
 
 	// replace text in editor (new text must be UTF-8 encoded)
-	// replace functions do create undoable transactions and execute configured callbacks
-	inline void ReplaceAllText(const std::string_view& text) { replaceSectionText(document.getTop(), document.getBottom(), text); }
-	inline void ReplaceSectionText(DocPos start, DocPos end, const std::string_view& text) { replaceSectionText(normalizePos(start), normalizePos(end), text); }
-	inline void ReplaceSectionText(const DocSelection& selection, const std::string_view& text) { ReplaceSectionText(selection.start, selection.end, text); }
-	inline void InsertSectionText(DocPos pos, const std::string_view& text) { insertSectionText(normalizePos(pos), text); }
+	// replace and insert functions create undoable transactions and execute configured callbacks
+	// after any of these calls, the cursor is set to the end of the action, made visible and additional cursors are cancelled
+	inline void ReplaceAllText(const std::string_view& text) { if (!config.readOnly) replaceSectionText(document.getTop(), document.getBottom(), text); }
+	inline void ReplaceSectionText(DocPos start, DocPos end, const std::string_view& text) { if (!config.readOnly) replaceSectionText(normalizePos(start), normalizePos(end), text); }
+	inline void ReplaceSectionText(const DocSelection& selection, const std::string_view& text) { if (!config.readOnly) ReplaceSectionText(selection.start, selection.end, text); }
+	inline void InsertSectionText(DocPos pos, const std::string_view& text) { if (!config.readOnly) insertSectionText(normalizePos(pos), text); }
+
+	// change description for:
+	//	a) requesting multiple document changes in a single transaction
+	//		the insert flag determines if the change is an insert (true) or a delete (false)
+	//		the start parameter refers to the insert point or the start of the delete
+	//		the end parameters refer to the end of the deleted text or the end of the inserted text
+	//		the text parameter contains the inserted text (UTF-8 encoded) (has no meaning for deletes)
+	//	b) receiving change reports through the notification callback
+	//		the insert flag determines if the change was an insert (true) or a delete (false)
+	//		the start parameters refer to the insert point or the start of the delete
+	//		the end parameters refer to the end of the deleted text or the end of the inserted text
+	//		the text parameter contains the inserted or deleted text (UTF-8 encoded)
+	struct Change {
+		// constructors
+		Change() = default;
+		Change(DocPos pos, const std::string_view& text) : insert(true), start(pos), end(adjustPosForInsert(pos, text)), text(text) {}
+		Change(DocPos start, DocPos end) : insert(false), start(start), end(end) {}
+
+		// properties
+		bool insert;
+		DocPos start;
+		DocPos end;
+		std::string text;
+	};
+
+	// list of changes to be applied by ApplyChanges
+	struct Changes : public std::vector<Change> {
+		// add changes
+		inline void insertText(DocPos pos, const std::string_view& text) { emplace_back(pos, text); }
+		inline void deleteText(DocPos start, DocPos end) { emplace_back(start, end); }
+
+		// validate list of changes and sort changes bottom to top so coordinates are not effected by previous changes
+		// returns a new list on success or std::nullopt if coordinates are not valid or ranges are overlapping
+		std::optional<Changes> validateAndOrder(const TextEditor& editor) const;
+
+		// apply list of changes to specified document position and return new position after all changes are applied
+		DocPos applyChangesToPosition(const TextEditor& editor, DocPos pos) const;
+	};
+
+	// apply list of changes to the document as a single undoable transaction
+	// changes are executed in order and caller must insure that document coordinates are valid
+	// best strategy is to provide changes from bottom to top so coordinates are not effected by previous changes
+	// if you like to express changes in any order, use the validateAndOrder helper in the Changes struct
+	// document coordinates are normalized before applying each change (ensuring there is no crash caused by out-of-range positions)
+	// if there is a mistake, the outcome will not be as expected just like all other postion related API calls
+	// the optional cursor parameters sets the cursor at the end of the transaction
+	// if optional cursor is not specified, the cursor will be placed at the end of the last change
+	// in both cases, the cursor is made visible
+	// note: configured callbacks are executed
+	inline void ApplyChanges(const Changes& changes, std::optional<DocPos> cursor=std::nullopt) { if (!config.readOnly) applyChanges(changes, cursor); }
 
 	// clear the editor
 	inline void ClearText() { SetText(""); }
@@ -219,12 +274,12 @@ public:
 	inline bool IsEmpty() const { return document.isEmpty(); }
 	inline size_t GetLineCount() const { return document.size(); }
 
-	// render the text editor in a Dear ImGui context
+	// render the text editor in a Dear ImGui context and handle keyboard and mouse interactions
 	// note: if you overwrite windowFlags to for instance add ImGuiWindowFlags_NoSavedSettings
-	// ensure you keep the default as they are required for the editor
+	// ensure you keep the defaults as they are required by the editor
 	// - ImGuiWindowFlags_NoMove to ensure mouse drag event are passed to the editor
 	// - ImGuiWindowFlags_HorizontalScrollbar to ensure a horizontal scrollbar is rendered when required
-	inline bool Render(const char* title, const ImVec2& size=ImVec2(), ImGuiChildFlags childFlags=0, ImGuiWindowFlags windowFlags=ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar) { return render(title, size, childFlags, windowFlags); }
+	inline bool Render(const char* title, const ImVec2& size=ImVec2(), ImGuiChildFlags childFlags=ImGuiChildFlags_None, ImGuiWindowFlags windowFlags=ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar) { return render(title, size, childFlags, windowFlags); }
 
 	// programmatically set focus on the editor
 	inline void SetFocus() { focusOnEditor = true; }
@@ -333,6 +388,14 @@ public:
 	inline float GetLineHeight() const { return glyphSize.y; }
 	inline float GetGlyphWidth() const { return glyphSize.x; }
 
+	// coordinate validation
+	inline DocPos NormalizePos(DocPos pos) const { return normalizePos(pos); }
+	inline VisPos NormalizePos(VisPos pos) const { return normalizePos(pos); }
+
+	// coordinate normalization
+	inline bool IsValidPos(DocPos pos) const { return isValidPos(pos); }
+	inline bool IsValidPos(VisPos pos) const { return isValidPos(pos); }
+
 	// coordinate transformation
 	inline VisPos DocPos2VisPos(DocPos pos) const { return docPos2VisPos(normalizePos(pos)); }
 	inline DocPos VisPos2DocPos(VisPos pos) const { return visPos2DocPos(normalizePos(pos)); }
@@ -410,22 +473,8 @@ public:
 	inline void ClearChangeCallback() { SetChangeCallback(nullptr); }
 	inline bool HasChangeCallback() const { return delayedChangeCallback != nullptr; }
 
-	// detailed change report passed to callback below
-	// this callback is different from the one above as it reports every change (not just a summary) and is very detailed
-	// the insert flag states whether the change was an insert (true) or a delete (false)
-	// in case of an overwrite, there will be two actions (first a delete and then an insert)
-	// the start parameters refer to the insert point or the start of the delete
-	// the end parameters refer to the end of the inserted text or the end of the deleted text
-	// the text parameter contains the inserted or deleted text (UTF-8 encoded)
-	// line and index values are zero-based
-	struct Change {
-		bool insert;
-		DocPos start;
-		DocPos end;
-		std::string text;
-	};
-
 	// specify a transaction callback (live document changes in great detail)
+	// this callback is different from the one above as it reports every change (not just a summary) and is very detailed
 	// it provides a list of changes made to the document in a single transaction (in the right order)
 	// be carefull with this callback as it gets very verbose (called on every keystroke, delete, cut, paste, undo and redo)
 	inline void SetTransactionCallback(std::function<void(const std::vector<Change>&)> callback) { transactions.setCallback(callback); }
@@ -1456,9 +1505,9 @@ protected:
 		inline bool isLastLine(size_t line) const { return line == size() - 1; }
 		DocPos findPreviousNonWhiteSpace(DocPos from, bool includeEndOfLine=true) const;
 		DocPos findNextNonWhiteSpace(DocPos from, bool includeEndOfLine=true) const;
+		inline bool isValidPos(DocPos pos) const { return pos.line < size() && pos.index <= at(pos.line).size(); }
 		DocPos normalizePos(DocPos pos) const;
 		inline size_t normalizeLine(size_t line) const { return line >= size() ? size() - 1 : line; }
-
 		DocPos getLeftBeforeHiddenLines(DocPos pos) const;
 		DocPos getRightAfterHiddenLines(DocPos pos) const;
 
@@ -1524,10 +1573,6 @@ protected:
 		inline size_t getPreferredColumn() const { return preferredColumn; }
 
 	private:
-		// helper functions
-		static DocPos adjustCoordinateForInsert(DocPos position, DocPos insertStart, DocPos insertEnd);
-		static DocPos adjustCoordinateForDelete(DocPos position, DocPos deleteStart, DocPos deleteEnd);
-
 		// properties
 		DocPos start;
 		DocPos end;
@@ -1817,8 +1862,9 @@ protected:
 		DocPos visPos2DocPos(const Document& document, VisPos pos) const;
 		void screenPos2DocPos(const Document& document, ImVec2 screenPos, DocPos& glyphPos, DocPos& cursorPos) const;
 
-		// normalize
+		// normalize and validate positions
 		VisPos normalizePos(VisPos pos) const;
+		inline bool isValidPos(VisPos pos) const { return pos.row < totalRows && pos.column < at(pos.row).columns; }
 
 		// see if position is over text
 		bool isVisPosOverGlyph(VisPos pos) const;
@@ -1996,14 +2042,24 @@ protected:
 	// check visibility of a document position
 	bool isDocPosVisible(DocPos pos) const;
 
-	// coordinate transformation/normalization
+	// coordinate validation
+	inline bool isValidPos(DocPos pos) const { return document.isValidPos(pos); }
+	inline bool isValidPos(VisPos pos) const { return typeSetter.isValidPos(pos); }
+
+	// coordinate normalization
+	inline size_t normalizeLine(size_t line) const { return document.normalizeLine(line); }
+	inline DocPos normalizePos(DocPos pos) const { return document.normalizePos(pos); }
+	inline VisPos normalizePos(VisPos pos) const { return typeSetter.normalizePos(pos); }
+
+	// coordinate transformation
 	inline VisPos docPos2VisPos(DocPos pos) const { return typeSetter.docPos2VisPos(document, pos); }
 	inline DocPos visPos2DocPos(VisPos pos) const { return typeSetter.visPos2DocPos(document, pos); }
 	inline ImVec2 visPos2ScreenPos(VisPos pos) const { return ImVec2(cursorScreenPos.x + textLeftOffset + pos.column * glyphSize.x, cursorScreenPos.y + pos.row * glyphSize.y); }
 
-	inline size_t normalizeLine(size_t line) const { return document.normalizeLine(line); }
-	inline DocPos normalizePos(DocPos pos) const { return document.normalizePos(pos); }
-	inline VisPos normalizePos(VisPos pos) const { return typeSetter.normalizePos(pos); }
+	// adjust document positions for insert and delete operations
+	static DocPos adjustPosForInsert(DocPos pos, const std::string_view& text);
+	static DocPos adjustPosForInsert(DocPos pos, DocPos start, DocPos end);
+	static DocPos adjustPosForDelete(DocPos pos, DocPos start, DocPos end);
 
 	// manipulate selections/cursors
 	void selectAll();
@@ -2049,6 +2105,7 @@ protected:
 	void replaceTextInAllCursors(const std::string_view& text);
 	void replaceSectionText(const DocPos& start, const DocPos& end, const std::string_view& text);
 	void insertSectionText(DocPos pos, const std::string_view& text);
+	void applyChanges(const Changes& changes, std::optional<DocPos> cursor=std::nullopt);
 
 	void openFindReplace();
 	void closeFindReplace();

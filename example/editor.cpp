@@ -561,13 +561,18 @@ void Editor::renderMenuBar() {
 			if (ImGui::MenuItem("Show Custom Line Numbers", nullptr, &showCustomLineNumbers)) { toggleCustomLineNumbers(); }
 			if (ImGui::MenuItem("Show Context Menus", nullptr, &showContextMenus)) { toggleContextMenus(); }
 			if (ImGui::MenuItem("Enable Unicode Line Break Algorithm", nullptr, &enableUnicodeLineBreakAlgorithm)) { toggleLineBreak(); }
+
 			ImGui::Separator();
 			if (ImGui::MenuItem("Add Squiggle(s)", nullptr, nullptr, editor.AnyCursorHasSelection())) { showAddSquiggle(); }
 			if (ImGui::MenuItem("Clear Squiggles", nullptr, nullptr, editor.HasSquiggles())) { clearSquiggles(); }
 			if (ImGui::MenuItem("Clear Squiggles by Type", nullptr, nullptr, editor.HasSquiggles())) { showClearSquiggles(); }
+
 			ImGui::Separator();
 			if (ImGui::MenuItem("Insert Simplified Chinese")) { insertSimplifiedChinese(); }
+			if (ImGui::MenuItem("Apply Compound Transaction")) { applyCompoundTransaction(); }
+			if (ImGui::MenuItem("Apply Validated Compound Transaction")) { applyValidatedCompoundTransaction(); }
 
+			ImGui::Separator();
 			if (ImGui::MenuItem("Load from std::wstring_view", nullptr, nullptr, !isSavable())) { loadWString(); }
 
 #if (defined(_MSVC_LANG) && _MSVC_LANG >= 202002L) || (__cplusplus >= 202002L)
@@ -1519,6 +1524,45 @@ void Editor::clearSquiggles() {
 void Editor::insertSimplifiedChinese() {
 	ImGui::SetClipboardText((const char*) u8"宽敞");
 	editor.Paste();
+}
+
+
+//
+//	Editor::applyCompoundTransaction
+//
+
+void Editor::applyCompoundTransaction() {
+	TextEditor::Changes changes;
+
+	for (size_t i = 0; i < 64; i++) {
+		changes.deleteText(TextEditor::DocPos(i, 0), TextEditor::DocPos(i + 1, 0));
+	};
+
+	changes.insertText(TextEditor::DocPos(0, 0), "insert at top\n");
+	changes.insertText(TextEditor::DocPos(1024, 0), "insert past bottom");
+	editor.ApplyChanges(changes, TextEditor::DocPos(1, 0));
+}
+
+
+//
+//	Editor::applyValidatedCompoundTransaction
+//
+
+void Editor::applyValidatedCompoundTransaction() {
+	TextEditor::Changes changes;
+
+	for (size_t i = 0; i < editor.GetLineCount() - 2; i += 2) {
+		changes.deleteText(TextEditor::DocPos(i, 0), TextEditor::DocPos(i + 1, 0));
+	};
+
+	changes.insertText(TextEditor::DocPos(0, 0), "insert at top\n");
+	const auto validatedChanges = changes.validateAndOrder(editor);
+
+	if (validatedChanges) {
+		editor.ApplyChanges(
+			validatedChanges.value(),
+			validatedChanges.value().applyChangesToPosition(editor, TextEditor::DocPos(16, 0)));
+	}
 }
 
 

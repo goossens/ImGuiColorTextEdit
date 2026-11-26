@@ -16,7 +16,7 @@
 
 struct TextEditorGcode {
 	static TextEditor::Iterator skipPosInteger(TextEditor::Iterator i, TextEditor::Iterator end) {
-		while ((i < end) && (*i >= '0') && (*i <= '9')) {
+		while ((i < end) && TextEditor::CodePoint::isNumber(*i)) {
 			i++;
 		}
 

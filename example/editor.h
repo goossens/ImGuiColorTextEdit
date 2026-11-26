@@ -127,6 +127,8 @@ private:
 	void clearSquiggles();
 
 	void insertSimplifiedChinese();
+	void applyCompoundTransaction();
+	void applyValidatedCompoundTransaction();
 
 	void loadWString();
 

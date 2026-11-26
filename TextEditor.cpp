@@ -1720,6 +1720,78 @@ bool TextEditor::isDocPosVisible(DocPos docPos) const {
 
 
 //
+//	TextEditor::adjustPosForInsert
+//
+
+TextEditor::DocPos TextEditor::adjustPosForInsert(DocPos pos, const std::string_view& text) {
+	auto i = text.begin();
+	const auto end = text.end();
+
+	while (i < end) {
+		ImWchar codepoint;
+		i = CodePoint::read(i, end, &codepoint);
+
+		if (codepoint == '\n') {
+			pos = DocPos(pos.line + 1, 0);
+
+		} else if (codepoint != '\r') {
+			pos.index++;
+		}
+	}
+
+	return pos;
+}
+
+
+//
+//	TextEditor::adjustPosForInsert
+//
+
+TextEditor::DocPos TextEditor::adjustPosForInsert(DocPos pos, DocPos start, DocPos end) {
+	if (pos < start) {
+		return pos;
+	}
+
+	if (pos.line == start.line) {
+		pos.index += end.index - start.index;
+	}
+
+	pos.line += end.line - start.line;
+	return pos;
+}
+
+
+//
+//	TextEditor::adjustPosForDelete
+//
+
+TextEditor::DocPos TextEditor::adjustPosForDelete(DocPos pos, DocPos start, DocPos end) {
+	if (pos <= start) {
+		return pos;
+	}
+
+	if (pos < end) {
+		return start;
+	}
+
+	if (start.line == end.line) {
+		if (pos.line == end.line) {
+			pos.index -= end.index - start.index;
+		}
+
+	} else {
+		pos.line -= end.line - start.line;
+
+		if (pos.line == end.line) {
+			pos.index -= end.index;
+		}
+	}
+
+	return pos;
+}
+
+
+//
 //	TextEditor::selectAll
 //
 
@@ -3314,6 +3386,66 @@ void TextEditor::deleteText(std::shared_ptr<Transaction> transaction, DocPos sta
 
 
 //
+//	TextEditor::Changes::validateAndOrder
+//
+
+std::optional<TextEditor::Changes> TextEditor::Changes::validateAndOrder(const TextEditor& editor) const {
+	// validate all coordinates
+	for (auto& change : *this) {
+		if (!editor.IsValidPos(change.start)) {
+			return std::nullopt;
+		}
+
+		if (!change.insert && (!editor.IsValidPos(change.end) || change.end < change.start)) {
+			return std::nullopt;
+		}
+	}
+
+	// create clone of changes
+	Changes changes = *this;
+
+	// reverse sort
+	std::sort(changes.begin(), changes.end(), [](const Change& lhs, const Change& rhs) {
+		return lhs.start > rhs.start;
+	});
+
+	// detect overlaps
+	for (size_t i = 1; i < changes.size(); i++) {
+		const auto& previous = changes[i - 1];
+		const auto& current = changes[i];
+
+		if (!current.insert && current.end > previous.start) {
+			return std::nullopt;
+		}
+	}
+
+	return changes;
+}
+
+
+//
+//	TextEditor::Changes::applyChangesToPosition
+//
+
+TextEditor::DocPos TextEditor::Changes::applyChangesToPosition(const TextEditor& editor, DocPos pos) const {
+	// ensure position is in range
+	pos = editor.normalizePos(pos);
+
+	// apply all changes
+	for (auto& change : *this) {
+		if (change.insert) {
+			pos = adjustPosForInsert(pos, change.start, change.end);
+
+		} else {
+			pos = adjustPosForDelete(pos, change.start, change.end);
+		}
+	}
+
+	return pos;
+}
+
+
+//
 //	TextEditor::Cursor::grow
 //
 
@@ -3338,48 +3470,12 @@ void TextEditor::Cursor::grow(DocPos position) {
 
 
 //
-//	TextEditor::Cursor::adjustCoordinateForInsert
-//
-
-TextEditor::DocPos TextEditor::Cursor::adjustCoordinateForInsert(DocPos position, DocPos insertStart, DocPos insertEnd) {
-	if (position.line == insertStart.line) {
-		position.index += insertEnd.index - insertStart.index;
-	}
-
-	position.line += insertEnd.line - insertStart.line;
-	return position;
-}
-
-
-//
 //	TextEditor::Cursor::adjustForInsert
 //
 
 void TextEditor::Cursor::adjustForInsert(DocPos insertStart, DocPos insertEnd) {
-	start = adjustCoordinateForInsert(start, insertStart, insertEnd);
-	end = adjustCoordinateForInsert(end, insertStart, insertEnd);
-}
-
-
-//
-//	TextEditor::Cursor::adjustCoordinateForDelete
-//
-
-TextEditor::DocPos TextEditor::Cursor::adjustCoordinateForDelete(DocPos position, DocPos deleteStart, DocPos deleteEnd) {
-	if (deleteStart.line == deleteEnd.line) {
-		if (position.line == deleteEnd.line) {
-			position.index -= deleteEnd.index - deleteStart.index;
-		}
-
-	} else {
-		position.line -= deleteEnd.line - deleteStart.line;
-
-		if (position.line == deleteEnd.line) {
-			position.index -= deleteEnd.index;
-		}
-	}
-
-	return position;
+	start = adjustPosForInsert(start, insertStart, insertEnd);
+	end = adjustPosForInsert(end, insertStart, insertEnd);
 }
 
 
@@ -3388,8 +3484,8 @@ TextEditor::DocPos TextEditor::Cursor::adjustCoordinateForDelete(DocPos position
 //
 
 void TextEditor::Cursor::adjustForDelete(DocPos deleteStart, DocPos deleteEnd) {
-	start = adjustCoordinateForDelete(start, deleteStart, deleteEnd);
-	end = adjustCoordinateForDelete(end, deleteStart, deleteEnd);
+	start = adjustPosForDelete(start, deleteStart, deleteEnd);
+	end = adjustPosForDelete(end, deleteStart, deleteEnd);
 }
 
 
@@ -5709,6 +5805,8 @@ void TextEditor::replaceTextInCurrentCursor(const std::string_view& text) {
 	const DocPos newEnd = insertText(transaction, start, text);
 	cursor->update(newEnd, false);
 	cursors.adjustForInsert(cursor, start, newEnd);
+	makeCursorVisible();
+	autocomplete.cancel();
 
 	endTransaction(transaction);
 }
@@ -5722,6 +5820,8 @@ void TextEditor::replaceTextInAllCursors(const std::string_view& text) {
 	const auto transaction = startTransaction();
 	insertTextIntoAllCursors(transaction, text);
 	endTransaction(transaction);
+	makeCursorVisible();
+	autocomplete.cancel();
 }
 
 
@@ -5735,6 +5835,8 @@ void TextEditor::replaceSectionText(const DocPos& start, const DocPos& end, cons
 	const auto newEnd = insertText(transaction, start, text);
 	cursors.clearAdditional();
 	cursors.getMain().update(newEnd, newEnd);
+	makeCursorVisible();
+	autocomplete.cancel();
 	endTransaction(transaction);
 }
 
@@ -5748,6 +5850,43 @@ void TextEditor::insertSectionText(DocPos pos, const std::string_view& text) {
 	const auto newEnd = insertText(transaction, pos, text);
 	cursors.clearAdditional();
 	cursors.getMain().update(newEnd, newEnd);
+	makeCursorVisible();
+	autocomplete.cancel();
+	endTransaction(transaction);
+}
+
+
+//
+//	TextEditor::applyChanges
+//
+
+void TextEditor::applyChanges(const Changes& changes, std::optional<DocPos> cursorPos) {
+	const auto transaction = startTransaction();
+	DocPos lastCursorPos;
+
+	for (auto& change : changes) {
+		if (change.insert) {
+			lastCursorPos = insertText(transaction, normalizePos(change.start), change.text);
+
+		} else {
+			const auto begin = normalizePos(change.start);
+			const auto end = normalizePos(change.end);
+
+			if (begin < end) {
+				deleteText(transaction, begin, end);
+				lastCursorPos = begin;
+			}
+		}
+	}
+
+	if (!transaction->empty()) {
+		cursors.clearAdditional();
+		const auto newCursorPos = cursorPos ? *cursorPos : lastCursorPos;
+		cursors.getMain().update(newCursorPos, newCursorPos);
+		makeCursorVisible();
+		autocomplete.cancel();
+	}
+
 	endTransaction(transaction);
 }
 
@@ -10552,7 +10691,7 @@ std::string_view::const_iterator TextEditor::CodePoint::read(std::string_view::c
 	// parse a UTF-8 sequence into a unicode codepoint and return updated iterator
 	if (i < end && (uch(*i) & 0x80) == 0) {
 		*codepoint = uch(*i);
-		++i;
+		i++;
 
 	} else if (i + 1 < end && (uch(*i) & 0xE0) == 0xC0) {
 		*codepoint = ((uch(*i) & 0x1f) << 6) | (uch(*(i + 1)) & 0x3f);
@@ -10572,7 +10711,7 @@ std::string_view::const_iterator TextEditor::CodePoint::read(std::string_view::c
 
 	} else {
 		*codepoint = IM_UNICODE_CODEPOINT_INVALID;
-		++i;
+		i++;
 	}
 
 	return i;
