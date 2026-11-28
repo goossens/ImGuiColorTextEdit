@@ -482,7 +482,7 @@ public:
 	// this callback is different from the one above as it reports every change (not just a summary) and is very detailed
 	// it provides a list of changes made to the document in a single transaction (in the right order)
 	// be carefull with this callback as it gets very verbose (called on every keystroke, delete, cut, paste, undo and redo)
-	inline void SetTransactionCallback(std::function<void(const std::vector<Change>&)> callback) { transactions.setCallback(callback); }
+	inline void SetTransactionCallback(std::function<void(const Changes&)> callback) { transactions.setCallback(callback); }
 	inline void ClearTransactionCallback() { SetTransactionCallback(nullptr); }
 	inline bool HasTransactionCallback() const { return transactions.hasCallback(); }
 
@@ -1825,13 +1825,13 @@ protected:
 		inline size_t getVersion() const { return version; }
 
 		// set transaction callback
-		inline void setCallback(std::function<void(const std::vector<Change>&)> cb) { callback = cb; }
+		inline void setCallback(std::function<void(const Changes&)> cb) { callback = cb; }
 		inline bool hasCallback() const { return callback != nullptr; }
 
 	private:
 		size_t undoIndex = 0;
 		size_t version = 0;
-		std::function<void(std::vector<Change>&)> callback;
+		std::function<void(Changes&)> callback;
 	} transactions;
 
 	// overlay to colorizer text (based on language tokenizing)

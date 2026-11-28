@@ -206,7 +206,7 @@ LspBridge::Document::Document(LspBridge& bridge, const std::filesystem::path& pa
 	bridge.endpoint->textDocumentDidChange(std::move(params));
 
 	// track changes in document from now on and pass them to the language server
-	editor.SetTransactionCallback([&](const std::vector<TextEditor::Change>& changes) {
+	editor.SetTransactionCallback([&](const TextEditor::Changes& changes) {
 		lsp::Array<lsp::TextDocumentContentChangeEvent> contentChanges;
 
 		for (auto& change : changes) {

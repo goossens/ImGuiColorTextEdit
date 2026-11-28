@@ -4911,7 +4911,7 @@ void TextEditor::Transactions::add(std::shared_ptr<Transaction> transaction) {
 	version++;
 
 	if (callback) {
-		std::vector<Change> changes;
+		Changes changes;
 
 		for (const auto& action : *transaction) {
 			auto& change = changes.emplace_back();
@@ -4946,7 +4946,7 @@ void TextEditor::Transactions::undo(const Config& config, Document& document, Cu
 	version++;
 
 	if (callback) {
-		std::vector<Change> changes;
+		Changes changes;
 
 		for (const auto& action : *transaction) {
 			auto& change = changes.emplace_back();
@@ -4981,7 +4981,7 @@ void TextEditor::Transactions::redo(const Config& config, Document& document, Cu
 	version++;
 
 	if (callback) {
-		std::vector<Change> changes;
+		Changes changes;
 
 		for (const auto& action : *transaction) {
 			auto& change = changes.emplace_back();

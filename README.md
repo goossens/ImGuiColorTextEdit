@@ -69,7 +69,7 @@ to register other language definitions.
 
 - Works on MacOS, Linux and Windows.
 - Has look and feel similar to Visual Studio Code.
-- Works with latest Dear ImGui version (currently v1.92.9(b) & v 1.93.0) and does not use deprecated functions.
+- Works with latest Dear ImGui version (currently v1.93.0 & v 1.93.1) and does not use deprecated functions.
 - Supports dynamic font sizes (courtesy of Dear ImGui v1.92+). Implemented in the [example application](example/).
 - Supports UTF-8 encoding with 16/32 bit codepoints (based on Dear ImGui configuration, see below).
 - Is C++17 based (not unreasonable in 2026 I think) although Dear ImGui still uses C++11.
