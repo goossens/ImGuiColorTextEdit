@@ -154,7 +154,7 @@ public:
 	inline void SetTextLeftMargin(size_t value) { config.textMargin = value; }
 	inline size_t GetTextLeftMargin() const { return config.textMargin; }
 
-	// DEPRECATED in release 1.94.0:
+	// DEPRECATED in release 1.93.1:
 	//
 	// void SetFindReplaceEnabled(bool value);
 	// bool IsFindReplaceEnabled() const;
@@ -942,6 +942,25 @@ public:
 		// function to implement custom tokenizer (can be nullptr if language doesn't have this feature)
 		// if a token is found, function should return an iterator to the codepoint after the token and set the color
 		std::function<Iterator(Iterator start, Iterator end, Color& color)> customTokenizer;
+
+		// DEPRECATED in release 1.93.1:
+		//
+		// static const Language* C();
+		// static const Language* Cpp();
+		// static const Language* Cs();
+		// static const Language* AngelScript();
+		// static const Language* Lua();
+		// static const Language* Python();
+		// static const Language* Julia();
+		// static const Language* Glsl();
+		// static const Language* Hlsl();
+		// static const Language* Json();
+		// static const Language* Markdown();
+		// static const Language* Sql();
+		//
+		// use the new language registry instead: TextEditor::LookupLanguage("Language Name");
+		// available default languages: AngelScript, C, C++, C#, G-code, GLSL, HLSL, JSON, Julia, Lua, Markdown, Python, SQL, WGSL
+		// integrators can adjust this list by editing the TextEditorLanguages.h file
 	};
 
 	void SetLanguage(const Language* language);
