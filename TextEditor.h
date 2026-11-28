@@ -110,8 +110,6 @@ public:
 	inline bool IsWordWrapEnabled() const { return config.wordWrap; }
 	inline void SetReadOnlyEnabled(bool value) { config.readOnly = value; }
 	inline bool IsReadOnlyEnabled() const { return config.readOnly; }
-	inline void SetFindReplaceEnabled(bool value) { config.findReplaceEnabled = value; if (!value) { closeFindReplace(); } }
-	inline bool IsFindReplaceEnabled() const { return config.findReplaceEnabled; }
 	inline void SetCaretsVisible(bool value) { config.caretsVisible = value; }
 	inline bool IsCaretsVisible() const { return config.caretsVisible; }
 	inline void SetAutoIndentEnabled(bool value) { config.autoIndent = value; }
@@ -155,6 +153,13 @@ public:
 	inline size_t GetDecorationLeftMargin() const { return config.decorationMargin; }
 	inline void SetTextLeftMargin(size_t value) { config.textMargin = value; }
 	inline size_t GetTextLeftMargin() const { return config.textMargin; }
+
+	// DEPRECATED in release 1.94.0:
+	//
+	// void SetFindReplaceEnabled(bool value);
+	// bool IsFindReplaceEnabled() const;
+	//
+	// these have been replaced with configurable key mappings (see docs/keyMappings.md for details)
 
 	// load new text into editor (see note below on cursor and scroll manipulation after setting new text)
 	// none of the SetText create transactions or call configured change callbacks
@@ -423,8 +428,8 @@ public:
 
 	// the built-in find/replace window can be disabled (see SetFindReplaceEnabled) when the application provides its own search
 	// the editor then ignores Ctrl-F, Ctrl-Shift-F and Ctrl-G, so they reach the application's windows
-	inline void OpenFindReplaceWindow() { if (config.findReplaceEnabled) { openFindReplace(); } }
-	inline void CloseFindReplaceWindow() { if (config.findReplaceEnabled) { closeFindReplace(); } }
+	inline void OpenFindReplaceWindow() { openFindReplace(); }
+	inline void CloseFindReplaceWindow() { closeFindReplace(); }
 	inline bool HasFindString() const { return findText.size(); }
 	inline void FindNext() { findNext(); }
 	inline void FindAll() { findAll(); }
@@ -629,6 +634,105 @@ public:
 	inline void FilterLines(std::function<std::string(std::string_view)> filter) { if (!config.readOnly) filterLines(filter); }
 	inline void TabsToSpaces() { if (!config.readOnly) tabsToSpaces(); }
 	inline void SpacesToTabs() { if (!config.readOnly) spacesToTabs(); }
+
+	// key mapping support
+	enum class Function {
+		moveUp,
+		moveUpAndSelect,
+		moveDown,
+		moveDownAndSelect,
+		shrinkSelections,
+		growSelections,
+		moveLeft,
+		moveLeftAndSelect,
+		moveLeftFast,
+		moveLeftFastAndSelect,
+		moveRight,
+		moveRightAndSelect,
+		moveRightFast,
+		moveRightFastAndSelect,
+		movePageUp,
+		movePageUpAndSelect,
+		movePageDown,
+		movePageDownAndSelect,
+		moveToTop,
+		moveToTopAndSelect,
+		moveToBottom,
+		moveToBottomAndSelect,
+		moveToStartOfLine,
+		moveToStartOfLineAndSelect,
+		moveToEndOfLine,
+		moveToEndOfLineAndSelect,
+		selectAll,
+		addNextOccurrence,
+		addNextWholeWordOccurrence,
+		selectAllOccurrence,
+		selectAllWholeWordOccurrence,
+		cut,
+		copy,
+		paste,
+		undo,
+		redo,
+		handleDelete,
+		handleDeleteWholeWord,
+		handleBackspace,
+		handleBackspaceWholeWord,
+		triggerAutoComplete,
+		removeSelectedLines,
+		deindentLines,
+		indentLines,
+		moveUpLines,
+		moveDownLines,
+		toggleComments,
+		openFindReplace,
+		findAll,
+		findNext,
+		toggleInsertMode,
+		handleEnter,
+		insertLineBelow,
+		insertLineAbove,
+		handleTab,
+		handleEscape,
+		custom
+	};
+
+	struct KeyMapping {
+		// constructors
+		KeyMapping() = default;
+		KeyMapping(ImGuiKeyChord keychord, ImGuiInputFlags flags, Function function) : keychord(keychord), flags(flags), function(function) {}
+
+		// properties
+		ImGuiKeyChord keychord;
+		ImGuiInputFlags flags;
+		Function function;
+	};
+
+	class KeyMappings : public std::vector<KeyMapping> {
+	public:
+		// set default key mappings
+		void setDefaults();
+
+		// manage key mappings
+		void insertMapping(ImGuiKeyChord keychord, bool repeat, Function function);
+		void deleteMapping(ImGuiKeyChord keychord);
+
+	private:
+		// keychord index
+		std::unordered_set<ImGuiKeyChord> keychords;
+	};
+
+	// access key mappings
+	//
+	// note for emscripten/wasm/WebGPU users:
+	// if you instantiate a TextEditor BEFORE Dear ImGui is initialized,
+	// you will get compile time shortcut definitions for some (non) MacOS specific modifier keys
+	//
+	// to rectify this, call editor.ResetKeyMappings() after you initialize Dear ImGui
+	// to get runtime shortcut definitions based on the current browser
+	inline void SetKeyMappings(const KeyMappings& mapping) { keyMappings = mapping; }
+	inline void ResetKeyMappings() { keyMappings.setDefaults(); }
+	inline const KeyMappings& GetKeyMappings() const { return keyMappings; }
+	inline void SetCustomFunctionCallback(std::function<void(ImGuiKeyChord)> callback) { customFunctionCallback = callback; }
 
 	// color palette support
 	enum class Color : char {
@@ -911,23 +1015,15 @@ public:
 		// specifies whether the specified shortcut triggers autocomplete
 		bool triggerOnShortcut = true;
 
-		// specifies whether typing (or shortcut) in comments or strings triggers autocomplete
+		// specifies whether typing (or using a shortcut) in comments or strings triggers autocomplete
 		bool triggerInComments = false;
 		bool triggerInStrings = false;
 
-		// codepoints (UTF-8) that trigger autocomplete when typed in addition to word codepoints (e.g. "\\" or ".")
-		std::string triggerCharacters;
+		// codepoints (UTF-8) that trigger autocomplete when typed in addition to shortcuts (e.g. "\\" or ".")
+		std::string triggerCodePoints;
 
 		// codepoints (UTF-8) that are part of a search term in addition to word codepoints (e.g. "\\^:" for LaTeX-like completions)
-		std::string wordCharacters;
-
-		// manual trigger key sequence (default is Ctrl-space on all platforms, even MacOS)
-		// remember Dear ImGui reverses Ctrl and Command on MacOS
-		#if __APPLE__
-			ImGuiKeyChord triggerShortcut = ImGuiMod_Super | ImGuiKey_Space;
-		#else
-			ImGuiKeyChord triggerShortcut = ImGuiMod_Ctrl | ImGuiKey_Space;
-		#endif
+		std::string extraWordCodePoints;
 
 		// see if single suggestions are automatically inserted
 		// this only works when triggered manually
@@ -1151,7 +1247,6 @@ protected:
 		bool panMode = true;
 		bool showPanScrollIndicator = true;
 		bool smoothScrolling = false;
-		bool findReplaceEnabled = true;
 		size_t leftMargin = 1; // margins are expressed in number of glyphs
 		size_t decorationMargin = 1;
 		size_t textMargin = 2;
@@ -1962,8 +2057,8 @@ protected:
 
 		// request autocomplete mode based on triggers (and if allowed by current state)
 		// return value indicates whether autocomplete was initiated
-		bool startTyping(Cursors& cursors, ImWchar codepoint);
-		bool startShortcut(Cursors& cursors);
+		bool startOnShortcut(Cursors& cursors);
+		bool startOnCodePoint(Cursors& cursors, ImWchar codepoint);
 
 		// cancel autocomplete mode (if required)
 		void cancel();
@@ -1975,10 +2070,10 @@ protected:
 		void setSuggestions(const std::vector<std::string>& suggestions, const std::vector<std::string>& labels);
 
 		// get information
+		inline bool isConfigured() const { return configured; }
 		inline bool isActive() const { return active; }
 		inline bool hasSuggestions() const { return state.suggestions.size() > 0 || state.suggestionsPromise; }
 		static bool isSpecialKeyPressed();
-		inline ImGuiKeyChord getTriggerShortcut() const { return configuration.triggerShortcut; }
 		bool isTriggerCodePoint(ImWchar codepoint) const;
 		DocPos getReplacementStart() const;
 		DocPos getReplacementEnd(const Document& document) const;
@@ -2039,6 +2134,9 @@ protected:
 	void handleKeyboardInputs();
 	void handleMouseInteractions();
 
+	// perform predefined function
+	void performFunction(Function function, ImGuiKeyChord keychord);
+
 	// check visibility of a document position
 	bool isDocPosVisible(DocPos pos) const;
 
@@ -2076,6 +2174,9 @@ protected:
 	void paste();
 	void undo();
 	void redo();
+
+	// autocomplete support
+	void triggerAutoComplete();
 
 	// access cursor locations
 	DocPos getCursorPosition(size_t cursor) const;
@@ -2142,6 +2243,10 @@ protected:
 	void handleCharacter(ImWchar codepoint);
 	void handleBackspace(bool wordMode);
 	void handleDelete(bool wordMode);
+
+	// handle special keys
+	void handleTab();
+	void handleEscape();
 
 	// add/delete lines
 	void removeSelectedLines();
@@ -2251,6 +2356,10 @@ protected:
 	ImVec2 popupWindowPos;
 	DocPos popupDocPos;
 
+	// custom key mapping support
+	KeyMappings keyMappings;
+	std::function<void(ImGuiKeyChord)> customFunctionCallback;
+
 	// find and replace context
 	std::string findButtonLabel = "Find";
 	std::string findAllButtonLabel = "Find All";
@@ -2263,7 +2372,7 @@ protected:
 	bool findReplaceVisible = false;
 	bool focusOnEditor = false;
 	bool focusOnFind = false;
-	bool findCancelledAutocomplete = false;
+	bool findCancelledAutoComplete = false;
 	std::string findText;
 	std::string replaceText;
 	bool caseSensitiveFind = false;

@@ -28,6 +28,8 @@
 //
 
 TextEditor::TextEditor() {
+	// set default key mappings and palette
+	keyMappings.setDefaults();
 	SetPalette(defaultPalette);
 }
 
@@ -209,7 +211,7 @@ bool TextEditor::render(const char* title, const ImVec2& size, ImGuiChildFlags c
 		if (ImGui::GetIO().ConfigFlags & (ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad)) {
 			// this is a series of hacks to get around Dear ImGui issues
 			// the text editor is a custom widget build on a ChildWindow
-			// this works great as a ChildWindow provides all required functionality (like scrolling)
+			// this works great as a ChildWindow provides all required functionality (like scrolling and clipping)
 			// ChildWindow does however not work well as a base class when navigation cursors are used
 			// ChildWindow has flags to avoid navigation cursors (e.g. ImGuiWindowFlags_NoNavInputs)
 			// ChildWindow does not have a flag to force navigation inputs (hence the need for these hacks)
@@ -1220,168 +1222,33 @@ bool TextEditor::updateState() {
 
 void TextEditor::handleKeyboardInputs() {
 	if (ImGui::IsWindowFocused()) {
-		auto& io = ImGui::GetIO();
-		const auto macOS = io.ConfigMacOSXBehaviors;
+		bool eventHandled = false;
 
-		// ignore specific keys when autocomplete is active, they will be handled later
-		if (autocomplete.isActive() && autocomplete.isSpecialKeyPressed()) {
-			if (autocomplete.hasSuggestions()) {
-				return;
+		// handle auto complete (if required)
+		if (autocomplete.isConfigured()) {
+			// ignore specific keys here when autocomplete is active, they will be handled later
+			if (autocomplete.isActive() && autocomplete.isSpecialKeyPressed()) {
+				if (autocomplete.hasSuggestions()) {
+					eventHandled = true;
 
-			} else {
-				// cancel autocomplete when special keys are used without any suggestions
-				autocomplete.cancel();
-			}
-		}
-
-		// cursor movements and selections
-		if (ImGui::Shortcut(ImGuiKey_UpArrow, ImGuiInputFlags_Repeat)) { moveUp(1, false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_UpArrow, ImGuiInputFlags_Repeat)) { moveUp(1, true); }
-		else if (ImGui::Shortcut(ImGuiKey_DownArrow, ImGuiInputFlags_Repeat)) { moveDown(1, false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_DownArrow, ImGuiInputFlags_Repeat)) { moveDown(1, true); }
-
-		else if (ImGui::Shortcut((macOS ? ImGuiMod_Super : ImGuiMod_Alt) | ImGuiMod_Shift | ImGuiKey_LeftArrow)) { shrinkSelections(); }
-		else if (ImGui::Shortcut((macOS ? ImGuiMod_Super : ImGuiMod_Alt) | ImGuiMod_Shift | ImGuiKey_RightArrow)) { growSelections(); }
-
-		else if (ImGui::Shortcut(ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat)) { moveLeft(false, false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat)) { moveLeft(true, false); }
-		else if (ImGui::Shortcut((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat)) { moveLeft(false, true); }
-		else if (ImGui::Shortcut((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiMod_Shift | ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat)) { moveLeft(true, true); }
-
-		else if (ImGui::Shortcut(ImGuiKey_RightArrow, ImGuiInputFlags_Repeat)) { moveRight(false, false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_RightArrow, ImGuiInputFlags_Repeat)) { moveRight(true, false); }
-		else if (ImGui::Shortcut((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_RightArrow, ImGuiInputFlags_Repeat)) { moveRight(false, true); }
-		else if (ImGui::Shortcut((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiMod_Shift | ImGuiKey_RightArrow, ImGuiInputFlags_Repeat)) { moveRight(true, true); }
-
-		else if (ImGui::Shortcut(ImGuiKey_PageUp, ImGuiInputFlags_Repeat)) { moveUp(lastVisibleRow - firstVisibleRow - 2, false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_PageUp, ImGuiInputFlags_Repeat)) { moveUp(lastVisibleRow - firstVisibleRow - 2, true); }
-		else if (ImGui::Shortcut(ImGuiKey_PageDown, ImGuiInputFlags_Repeat)) { moveDown(lastVisibleRow - firstVisibleRow - 2, false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_PageDown, ImGuiInputFlags_Repeat)) { moveDown(lastVisibleRow - firstVisibleRow - 2, true); }
-
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_UpArrow)) { moveToTop(false); }
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Home)) { moveToTop(false); }
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_UpArrow)) { moveToTop(true); }
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Home)) { moveToTop(true); }
-
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_DownArrow)) { moveToBottom(false); }
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_End)) { moveToBottom(false); }
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_DownArrow)) { moveToBottom(true); }
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_End)) { moveToBottom(true); }
-
-		else if (ImGui::Shortcut(ImGuiKey_Home)) { moveToStartOfLine(false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_Home)) { moveToStartOfLine(true); }
-
-		else if (ImGui::Shortcut(ImGuiKey_End)) { moveToEndOfLine(false); }
-		else if (ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_End)) { moveToEndOfLine(true); }
-
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_A)) { selectAll(); }
-		else if (cursors.currentCursorHasSelection() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D)) { addNextOccurrence(false); }
-		else if (cursors.currentCursorHasSelection() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiKey_D)) { addNextOccurrence(true); }
-		else if (cursors.currentCursorHasSelection() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiKey_L)) { addNextOccurrence(true); }
-		else if (cursors.currentCursorHasSelection() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D)) { selectAllOccurrences(false); }
-		else if (cursors.currentCursorHasSelection() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiMod_Shift | ImGuiKey_D)) { selectAllOccurrences(true); }
-
-		// clipboard operations
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_X)) { cut(); }
-
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C)) { copy(); }
-		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Insert)) { copy(); }
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V, ImGuiInputFlags_Repeat)) { paste(); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Insert, ImGuiInputFlags_Repeat)) { paste(); }
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_Repeat)) { undo(); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_Repeat)) { redo(); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_Repeat)) { redo(); }
-
-		// remove text
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiKey_Delete, ImGuiInputFlags_Repeat)) { handleDelete(false); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_Delete, ImGuiInputFlags_Repeat)) { handleDelete(false); }
-		else if (!config.readOnly && ImGui::Shortcut((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_Delete, ImGuiInputFlags_Repeat)) { handleDelete(true); }
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiKey_Backspace, ImGuiInputFlags_Repeat)) { handleBackspace(false); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_Backspace, ImGuiInputFlags_Repeat)) { handleBackspace(false); }
-		else if (!config.readOnly && ImGui::Shortcut((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_Backspace, ImGuiInputFlags_Repeat)) { handleBackspace(true); }
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_K)) { removeSelectedLines(); }
-
-		// text manipulation
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_LeftBracket, ImGuiInputFlags_Repeat)) { deindentLines(); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_RightBracket, ImGuiInputFlags_Repeat)) { indentLines(); }
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_UpArrow)) { moveUpLines(); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_DownArrow)) { moveDownLines(); }
-
-		else if (!config.readOnly && config.language && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Slash)) { toggleComments(); }
-		else if (!config.readOnly && config.language && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_L)) { toggleComments(); }
-
-		// find/replace support
-		else if (config.findReplaceEnabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_F)) {
-			if (autocomplete.isActive()) {
-				autocomplete.cancel();
-				findCancelledAutocomplete = true;
-			}
-
-			openFindReplace();
-		}
-
-		else if (config.findReplaceEnabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_F)) { findAll(); }
-		else if (config.findReplaceEnabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G, ImGuiInputFlags_Repeat)) { findNext(); }
-
-		// autocomplete support
-		else if (!config.readOnly && ImGui::Shortcut(autocomplete.getTriggerShortcut())) {
-			// don't activate if we have multiple cursors active
-			if (cursors.hasMultiple()) {
-				// TODO: inform user
-
-			} else {
-				if (autocomplete.startShortcut(cursors)) {
-					makeCursorVisible();
+				} else {
+					// cancel autocomplete when special keys are used without any suggestions
+					autocomplete.cancel();
 				}
 			}
 		}
 
-		// change insert mode
-		else if (ImGui::Shortcut(ImGuiKey_Insert)) { config.overwrite = !config.overwrite; }
-
-		// handle new line
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiKey_Enter, ImGuiInputFlags_Repeat) ) { handleCharacter('\n'); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiKey_KeypadEnter, ImGuiInputFlags_Repeat)) { handleCharacter('\n'); }
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Enter, ImGuiInputFlags_Repeat)) { insertLineBelow(); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_KeypadEnter, ImGuiInputFlags_Repeat)) { insertLineBelow(); }
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_Enter, ImGuiInputFlags_Repeat)) { insertLineAbove(); }
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_KeypadEnter, ImGuiInputFlags_Repeat)) { insertLineAbove(); }
-
-		// handle tabs
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiKey_Tab, ImGuiInputFlags_Repeat)) {
-			if (cursors.anyHasSelection()) {
-				indentLines();
-
-			} else {
-				handleCharacter('\t');
-			}
-		}
-
-		else if (!config.readOnly && ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_Tab, ImGuiInputFlags_Repeat)) {
-				deindentLines();
-		}
-
-		// handle escape key
-		else if ((autocomplete.isActive() || findReplaceVisible || cursors.hasMultiple()) && ImGui::Shortcut(ImGuiKey_Escape)) {
-			if (autocomplete.isActive()) {
-				autocomplete.cancel();
-
-			} else if (findReplaceVisible) {
-				closeFindReplace();
-
-			} else if (cursors.hasMultiple()) {
-				cursors.clearAdditional();
+		// handle key mappings
+		for (auto i = keyMappings.begin(); !eventHandled && i < keyMappings.end(); i++) {
+			if (ImGui::Shortcut(i->keychord, i->flags)) {
+				performFunction(i->function, i->keychord);
+				eventHandled = true;
 			}
 		}
 
 		// handle regular text
+		auto& io = ImGui::GetIO();
+
 		if (!io.InputQueueCharacters.empty()) {
 			// ignore Ctrl inputs, but need to allow Alt+Ctrl as some keyboards (e.g. German) use AltGR (which is Alt+Ctrl) to input certain glyphs
 			if (!(ImGui::IsKeyDown(ImGuiMod_Ctrl) && !ImGui::IsKeyDown(ImGuiMod_Alt)) && !config.readOnly) {
@@ -1702,6 +1569,73 @@ void TextEditor::handleMouseInteractions() {
 
 
 //
+//
+//
+
+void TextEditor::performFunction(Function function, ImGuiKeyChord keychord) {
+	switch (function) {
+		case Function::moveUp: moveUp(1, false); break;
+		case Function::moveUpAndSelect: moveUp(1, true); break;
+		case Function::moveDown:moveDown(1, false); break;
+		case Function::moveDownAndSelect: moveDown(1, true); break;
+		case Function::shrinkSelections: shrinkSelections(); break;
+		case Function::growSelections: growSelections(); break;
+		case Function::moveLeft: moveLeft(false, false); break;
+		case Function::moveLeftAndSelect: moveLeft(true, false); break;
+		case Function::moveLeftFast: moveLeft(false, true); break;
+		case Function::moveLeftFastAndSelect: moveLeft(true, true); break;
+		case Function::moveRight: moveRight(false, false); break;
+		case Function::moveRightAndSelect: moveRight(true, false); break;
+		case Function::moveRightFast: moveRight(false, true); break;
+		case Function::moveRightFastAndSelect: moveRight(true, true); break;
+		case Function::movePageUp: moveUp(lastVisibleRow - firstVisibleRow - 2, false); break;
+		case Function::movePageUpAndSelect: moveUp(lastVisibleRow - firstVisibleRow - 2, true); break;
+		case Function::movePageDown: moveDown(lastVisibleRow - firstVisibleRow - 2, false); break;
+		case Function::movePageDownAndSelect: moveDown(lastVisibleRow - firstVisibleRow - 2, true); break;
+		case Function::moveToTop: moveToTop(false); break;
+		case Function::moveToTopAndSelect: moveToTop(true); break;
+		case Function::moveToBottom: moveToBottom(false); break;
+		case Function::moveToBottomAndSelect: moveToBottom(true); break;
+		case Function::moveToStartOfLine: moveToStartOfLine(false); break;
+		case Function::moveToStartOfLineAndSelect: moveToStartOfLine(true); break;
+		case Function::moveToEndOfLine: moveToEndOfLine(false); break;
+		case Function::moveToEndOfLineAndSelect: moveToEndOfLine(true); break;
+		case Function::selectAll: selectAll(); break;
+		case Function::addNextOccurrence: if (cursors.currentCursorHasSelection()) addNextOccurrence(false); break;
+		case Function::addNextWholeWordOccurrence: if (cursors.currentCursorHasSelection()) addNextOccurrence(true); break;
+		case Function::selectAllOccurrence: if (cursors.currentCursorHasSelection()) selectAllOccurrences(false); break;
+		case Function::selectAllWholeWordOccurrence: if (cursors.currentCursorHasSelection()) selectAllOccurrences(true); break;
+		case Function::cut: cut(); break;
+		case Function::copy: copy(); break;
+		case Function::paste: if (!config.readOnly) paste(); break;
+		case Function::undo: if (!config.readOnly) undo(); break;
+		case Function::redo: if (!config.readOnly) redo(); break;
+		case Function::triggerAutoComplete: if(!config.readOnly) triggerAutoComplete(); break;
+		case Function::handleDelete: if (!config.readOnly) handleDelete(false); break;
+		case Function::handleDeleteWholeWord: if (!config.readOnly) handleDelete(true); break;
+		case Function::handleBackspace: if (!config.readOnly) handleBackspace(false); break;
+		case Function::handleBackspaceWholeWord: if (!config.readOnly) handleBackspace(false); break;
+		case Function::removeSelectedLines: if (!config.readOnly) removeSelectedLines(); break;
+		case Function::deindentLines: if (!config.readOnly) deindentLines(); break;
+		case Function::indentLines: if (!config.readOnly) indentLines(); break;
+		case Function::moveUpLines: if (!config.readOnly) moveUpLines(); break;
+		case Function::moveDownLines: if (!config.readOnly) moveDownLines(); break;
+		case Function::toggleComments: if (!config.readOnly) toggleComments(); break;
+		case Function::openFindReplace: openFindReplace(); break;
+		case Function::findAll: findAll(); break;
+		case Function::findNext: findNext(); break;
+		case Function::toggleInsertMode: config.overwrite = !config.overwrite; break;
+		case Function::handleEnter: if (!config.readOnly) handleCharacter('\n'); break;
+		case Function::insertLineBelow: if (!config.readOnly) insertLineBelow(); break;
+		case Function::insertLineAbove: if (!config.readOnly) insertLineAbove(); break;
+		case Function::handleTab: if (!config.readOnly) handleTab(); break;
+		case Function::handleEscape: handleEscape(); break;
+		case Function::custom: if (customFunctionCallback) customFunctionCallback(keychord); break;
+	}
+}
+
+
+//
 //	TextEditor::isDocPosVisible
 //
 
@@ -2006,6 +1940,17 @@ void TextEditor::undo() {
 void TextEditor::redo() {
 	if (transactions.canRedo()) {
 		transactions.redo(config, document, cursors);
+		makeCursorVisible();
+	}
+}
+
+
+//
+//	TextEditor::triggerAutoComplete
+//
+
+void TextEditor::triggerAutoComplete() {
+	if (!cursors.hasMultiple() && autocomplete.startOnShortcut(cursors)) {
 		makeCursorVisible();
 	}
 }
@@ -2677,7 +2622,7 @@ void TextEditor::handleCharacter(ImWchar codepoint) {
 
 	endTransaction(transaction);
 
-	if (!cursors.hasMultiple() && autocomplete.startTyping(cursors, codepoint)) {
+	if (!cursors.hasMultiple() && autocomplete.startOnCodePoint(cursors, codepoint)) {
 		makeCursorVisible();
 	}
 }
@@ -2720,6 +2665,37 @@ void TextEditor::handleDelete(bool wordMode) {
 	}
 
 	endTransaction(transaction);
+}
+
+
+//
+//	TextEditor::handleTab
+//
+
+void TextEditor::handleTab() {
+	if (cursors.anyHasSelection()) {
+		indentLines();
+
+	} else {
+		handleCharacter('\t');
+	}
+}
+
+
+//
+//	TextEditor::handleEscape
+//
+
+void TextEditor::handleEscape() {
+	if (autocomplete.isActive()) {
+		autocomplete.cancel();
+
+	} else if (findReplaceVisible) {
+		closeFindReplace();
+
+	} else if (cursors.hasMultiple()) {
+		cursors.clearAdditional();
+	}
 }
 
 
@@ -3382,6 +3358,166 @@ void TextEditor::deleteText(std::shared_ptr<Transaction> transaction, DocPos sta
 	makeCursorVisible();
 	resetCursorAnimationTimer();
 	deletesHappened = true;
+}
+
+
+//
+//	TextEditor::KeyMappings::setDefaults
+//
+
+void TextEditor::KeyMappings::setDefaults() {
+	// compile time default to check for MacOS
+#ifdef __APPLE__
+	auto macOS = true;
+
+#else
+	auto macOS = true;
+#endif
+
+	// runtime default only available after Dear ImGui has an initialized context
+	if (GImGui) {
+		macOS = GImGui->IO.ConfigMacOSXBehaviors;
+	}
+
+	clear();
+
+	// cursor movements and selections
+	insertMapping(ImGuiKey_UpArrow,																	true,	Function::moveUp);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_UpArrow,												true,	Function::moveUpAndSelect);
+	insertMapping(ImGuiKey_DownArrow,																true,	Function::moveDown);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_DownArrow,												true,	Function::moveDownAndSelect);
+
+	insertMapping((macOS ? ImGuiMod_Super : ImGuiMod_Alt) | ImGuiMod_Shift | ImGuiKey_LeftArrow,	false,	Function::shrinkSelections);
+	insertMapping((macOS ? ImGuiMod_Super : ImGuiMod_Alt) | ImGuiMod_Shift | ImGuiKey_RightArrow,	false,	Function::growSelections);
+
+	insertMapping(ImGuiKey_LeftArrow,																true,	Function::moveLeft);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_LeftArrow,												true,	Function::moveLeftAndSelect);
+	insertMapping((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_LeftArrow,						true,	Function::moveLeftFast);
+	insertMapping((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiMod_Shift | ImGuiKey_LeftArrow,		true,	Function::moveLeftFastAndSelect);
+
+	insertMapping(ImGuiKey_RightArrow,																true,	Function::moveRight);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_RightArrow,												true,	Function::moveRightAndSelect);
+	insertMapping((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_RightArrow,						true,	Function::moveRightFast);
+	insertMapping((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiMod_Shift | ImGuiKey_RightArrow,	true,	Function::moveRightFastAndSelect);
+
+	insertMapping(ImGuiKey_PageUp,																	true,	Function::movePageUp);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_PageUp,													true,	Function::movePageUpAndSelect);
+	insertMapping(ImGuiKey_PageDown,																true,	Function::movePageDown);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_PageDown,												true,	Function::movePageDownAndSelect);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_UpArrow,													false,	Function::moveToTop);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_Home,													false,	Function::moveToTop);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_UpArrow,								false,	Function::moveToTopAndSelect);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Home,									false,	Function::moveToTopAndSelect);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_DownArrow,												false,	Function::moveToBottom);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_End,														false,	Function::moveToBottom);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_DownArrow,								false,	Function::moveToBottomAndSelect);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_End,									false,	Function::moveToBottomAndSelect);
+
+	insertMapping(ImGuiKey_Home,																	false,	Function::moveToStartOfLine);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_Home,													false,	Function::moveToStartOfLineAndSelect);
+
+	insertMapping(ImGuiKey_End,																		false,	Function::moveToEndOfLine);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_End,													false,	Function::moveToEndOfLineAndSelect);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_A,														false,	Function::selectAll);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_D,														false,	Function::addNextOccurrence);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiKey_D,										false,	Function::addNextWholeWordOccurrence);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_L,										false,	Function::addNextWholeWordOccurrence);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D,										false,	Function::selectAllOccurrence);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiMod_Shift | ImGuiKey_D,						false,	Function::selectAllWholeWordOccurrence);
+
+	// clipboard operations
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_X,														false,	Function::cut);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_C,														false,	Function::copy);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_Insert,													false,	Function::copy);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_V,														true,	Function::paste);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_Insert,													true,	Function::paste);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_Z,														true,	Function::undo);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z,										true,	Function::redo);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_Y,														true,	Function::redo);
+
+	// remove text
+	insertMapping(ImGuiKey_Delete,																	true,	Function::handleDelete);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_Delete,													true,	Function::handleDelete);
+	insertMapping((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_Delete,							true,	Function::handleDeleteWholeWord);
+
+	insertMapping(ImGuiKey_Backspace,																true,	Function::handleBackspace);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_Backspace,												true,	Function::handleBackspace);
+	insertMapping((macOS ? ImGuiMod_Alt : ImGuiMod_Ctrl) | ImGuiKey_Backspace,						true,	Function::handleBackspaceWholeWord);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_K,										false,	Function::removeSelectedLines);
+
+	// autocomplete
+	insertMapping((macOS ? ImGuiMod_Super : ImGuiMod_Ctrl) | ImGuiKey_Space,						false,	Function::triggerAutoComplete);
+
+	// text manipulation
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_LeftBracket,												true,	Function::deindentLines);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_RightBracket,											true,	Function::indentLines);
+
+	insertMapping(ImGuiMod_Alt | ImGuiKey_UpArrow,													false,	Function::moveUpLines);
+	insertMapping(ImGuiMod_Alt | ImGuiKey_DownArrow,												false,	Function::moveDownLines);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_Slash,													false,	Function::toggleComments);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_L,														false,	Function::toggleComments);
+
+	// find/replace support
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_F,														false,	Function::openFindReplace);
+	insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_F,										false,	Function::findAll);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_G,														false,	Function::findNext);
+
+	// toggle insert mode
+	insertMapping(ImGuiKey_Insert,																	false,	Function::toggleInsertMode);
+
+	// handle enter
+	insertMapping(ImGuiKey_Enter,																	true,	Function::handleEnter);
+	insertMapping(ImGuiKey_KeypadEnter,																true,	Function::handleEnter);
+
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_Enter,													true,	Function::insertLineBelow);
+	insertMapping(ImGuiMod_Ctrl | ImGuiKey_KeypadEnter,												true,	Function::insertLineBelow);
+
+	insertMapping(ImGuiMod_Shift | ImGuiKey_Enter,													true,	Function::insertLineAbove);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_KeypadEnter,											true,	Function::insertLineAbove);
+
+	// handle tabs
+	insertMapping(ImGuiKey_Tab,																		true,	Function::handleTab);
+	insertMapping(ImGuiMod_Shift | ImGuiKey_Tab,													true,	Function::deindentLines);
+
+	// handle escape key
+	insertMapping(ImGuiKey_Escape,																	false,	Function::handleEscape);
+}
+
+
+//
+//	TextEditor::KeyMappings::insertMapping
+//
+
+void TextEditor::KeyMappings::insertMapping(ImGuiKeyChord keychord, bool repeat, Function function) {
+	if (keychords.contains(keychord)) {
+		deleteMapping(keychord);
+	}
+
+	emplace_back(keychord, repeat ? ImGuiInputFlags_Repeat : ImGuiInputFlags_None, function);
+	keychords.emplace(keychord);
+}
+
+
+//
+//	TextEditor::KeyMappings::deleteMapping
+//
+
+void TextEditor::KeyMappings::deleteMapping(ImGuiKeyChord keychord) {
+	if (keychords.contains(keychord)) {
+		std::erase_if(*this, [keychord](const KeyMapping& keyMapping) {
+			return keyMapping.keychord == keychord;
+		});
+
+		keychords.erase(keychord);
+	}
 }
 
 
@@ -5591,9 +5727,9 @@ void TextEditor::renderFindReplace() {
 			ImGui::SetKeyboardFocusHere();
 			focusOnFind = false;
 
-		} else if (findCancelledAutocomplete) {
+		} else if (findCancelledAutoComplete) {
 			ImGui::SetKeyboardFocusHere();
-			findCancelledAutocomplete = false;
+			findCancelledAutoComplete = false;
 		}
 
 		if (inputString("###find", &findText, ImGuiInputTextFlags_AutoSelectAll)) {
@@ -8802,8 +8938,8 @@ void TextEditor::AutoComplete::setConfig(const AutoCompleteConfig* config) {
 			}
 		};
 
-		decode(configuration.triggerCharacters, triggerCodepoints);
-		decode(configuration.wordCharacters, wordCodepoints);
+		decode(configuration.triggerCodePoints, triggerCodepoints);
+		decode(configuration.extraWordCodePoints, wordCodepoints);
 		configured = true;
 
 	} else {
@@ -8815,42 +8951,11 @@ void TextEditor::AutoComplete::setConfig(const AutoCompleteConfig* config) {
 
 
 //
-//	TextEditor::AutoComplete::startTyping
+//	TextEditor::AutoComplete::startOnShortcut
 //
 
-bool TextEditor::AutoComplete::startTyping(Cursors& cursors, ImWchar codepoint) {
-	const auto trigger = isTriggerCodePoint(codepoint);
-
-	// a pending activation follows typing that continues the search term
-	if (requestActivation) {
-		if (trigger || isWord(codepoint)) {
-			currentLocation = cursors.getMain().getSelectionEnd();
-		}
-
-		return false;
-	}
-
-	// a trigger codepoint that isn't part of the search term ends the active session, so start a new one
-	const auto restart = active && trigger && !isWord(codepoint);
-
-	if ((!active || restart) && (trigger || CodePoint::isWord(codepoint)) && configured && configuration.triggerOnTyping) {
-		triggeredManually = false;
-		cancel();
-		start(cursors);
-		return true;
-
-	} else {
-		return false;
-	}
-}
-
-
-//
-//	TextEditor::AutoComplete::startShortcut
-//
-
-bool TextEditor::AutoComplete::startShortcut(Cursors& cursors) {
-	if (!active && !requestActivation && configured && configuration.triggerOnShortcut) {
+bool TextEditor::AutoComplete::startOnShortcut(Cursors& cursors) {
+	if (configured && !active && !requestActivation && configuration.triggerOnShortcut) {
 		triggeredManually = true;
 		start(cursors);
 		return true;
@@ -8862,11 +8967,60 @@ bool TextEditor::AutoComplete::startShortcut(Cursors& cursors) {
 
 
 //
+//	TextEditor::AutoComplete::startOnCodePoint
+//
+
+bool TextEditor::AutoComplete::startOnCodePoint(Cursors& cursors, ImWchar codepoint) {
+	if (configured && configuration.triggerOnTyping) {
+		const auto trigger = isTriggerCodePoint(codepoint);
+
+		// a pending activation follows typing that continues the search term
+		if (requestActivation) {
+			if (trigger || isWord(codepoint)) {
+				currentLocation = cursors.getMain().getSelectionEnd();
+			}
+
+			return false;
+		}
+
+		// a trigger codepoint that isn't part of the search term ends the active session, so start a new one
+		const auto restart = active && trigger && !isWord(codepoint);
+
+		if ((!active || restart) && (trigger || CodePoint::isWord(codepoint))) {
+			triggeredManually = false;
+			cancel();
+			start(cursors);
+			return true;
+
+		} else {
+			return false;
+		}
+
+	} else {
+		return false;
+	}
+}
+
+
+//
+//	TextEditor::AutoComplete::start
+//
+
+void TextEditor::AutoComplete::start(Cursors& cursors) {
+	// request start of autocomplete mode (can't be done here as the Dear ImGui context might not be right)
+	requestActivation = true;
+	currentLocation = cursors.getMain().getSelectionEnd();
+	activationTime = std::chrono::system_clock::now() + configuration.triggerDelay;
+}
+
+
+//
 //	TextEditor::AutoComplete::cancel
 //
 
 void TextEditor::AutoComplete::cancel() {
-	if (active) {
+	if (active || requestActivation) {
+		requestActivation = false;
 		requestDeactivation = true;
 	}
 }
@@ -9183,18 +9337,6 @@ bool TextEditor::AutoComplete::isSpecialKeyPressed() {
 	}
 
 	return false;
-}
-
-
-//
-//	TextEditor::AutoComplete::start
-//
-
-void TextEditor::AutoComplete::start(Cursors& cursors) {
-	// request start of autocomplete mode (can't be done here as the Dear ImGui context might not be right)
-	requestActivation = true;
-	currentLocation = cursors.getMain().getSelectionEnd();
-	activationTime = std::chrono::system_clock::now() + configuration.triggerDelay;
 }
 
 

@@ -32,26 +32,13 @@ public:
 	// specifies whether typing by the user triggers autocomplete
 	bool triggerOnTyping = true;
 
-	// specifies whether the specified shortcut triggers autocomplete
+	// specifies whether the specified shortcut triggers autocomplete (default is Ctrl+space on all platforms, even MacOS)
+	// the shortcut is setup in the configurable key mappings and can be changed or removed in case you want a custom solution
 	bool triggerOnShortcut = true;
 
 	// specifies whether typing (or shortcut) in comments or strings triggers autocomplete
 	bool triggerInComments = false;
 	bool triggerInStrings = false;
-
-	// characters (UTF-8) that trigger autocomplete when typed in addition to word characters (e.g. "\\" or ".")
-	std::string triggerCharacters;
-
-	// characters (UTF-8) that are part of a search term in addition to word characters (e.g. "\\^:" for LaTeX-like completions)
-	std::string wordCharacters;
-
-	// manual trigger key sequence (default is Ctrl+space on all platforms, even MacOS)
-	// remember Dear ImGui reverses Ctrl and Command on MacOS
-#if __APPLE__
-	ImGuiKeyChord triggerShortcut = ImGuiMod_Super | ImGuiKey_Space;
-#else
-	ImGuiKeyChord triggerShortcut = ImGuiMod_Ctrl | ImGuiKey_Space;
-#endif
 
 	// see if single suggestions are automatically inserted
 	// this only works when triggered manually

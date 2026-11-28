@@ -75,11 +75,12 @@ to register other language definitions.
 - Is C++17 based (not unreasonable in 2026 I think) although Dear ImGui still uses C++11.
 - Has no runtime dependencies other than Dear ImGui and the C++17 Standard Template Library (STL).
 - Has full undo/redo capabilities and supports native clipboard with UTF-8 encoded strings.
+- Has configurable key mappings (see [documentation](docs/keyMappings.md) for details).
 - Has extendable syntax highlighting for multiple builtin languages and APIs for custom languages.
 - Has support for filtering [builtin languages](docs/languages.md) at compile time and API to register more languages.
 - Has customizable color palettes (a dark and light version that work with Dear ImGui defaults are included).
 - Has option to automatically insert spaces on tabs.
-- Has find/replace user interface and API with full undo/redo (the user interface can be disabled when the application provides its own search).
+- Has find/replace user interface and API with full undo/redo (the user interface can be disabled through configurable key mappings).
 - Find has options for whole word and/or case-sensitive searches.
 - Has support for configurable word wrap (see [description](docs/wordwrap.md), default is off).
 - Supports optional line folding like Visual Studio Code (default is off).
@@ -95,8 +96,8 @@ to register other language definitions.
 - Provides optional and customizable right click (control + click on MacOS) context menus for line numbers or text lines (see [example](docs/contextMenus.md))
 - Provides a glyph hover-over help system (see [example](docs/hover.md)).
 - Provides auto completion for paired glyphs (\[, \{, \(, \", \') (can be turned on and off).
-- If auto complete is turned on, accidentally typed closing glyphs are ignored.
-- If auto complete is turned on, selections can be surrounded by paired glyphs.
+- If auto complete for paired glyphs is turned on, accidentally typed closing glyphs are ignored.
+- If auto complete for paired glyphs is turned on, selections can be surrounded by paired glyphs.
 - Supports bracket matching and coloring similar to Visual Studio Code (can be turned on and off).
 - Supports multiple cursors and multiple selections.
 - Optionally highlight the line(s) currently under the cursor(s).
@@ -111,9 +112,9 @@ to register other language definitions.
 - Supports caret(s)/cursor(s) hiding through API (default is that they are visible even in readonly mode).
 - Supports custom caret rendering through a callback (see [example](docs/customCaret.md)).
 - Supports custom line number rendering through a callback (see [example](docs/customLineNumbers.md)).
-- No longer uses regular expressions for colorizing text (see below).
 - Provides an example Language Server Protocol (LSP) bridge (see [example](docs/lsp.md)).
 - Provides an optional companion widget to show differences between versions of text (see below).
+- No longer uses regular expressions for colorizing text (see below).
 
 ## Integration
 
@@ -131,7 +132,7 @@ Dear ImGui context by doing the following:
 - Use the public API to set editor options or interact with the editor's contents.
 - Call the TextEditor's Render member function every frame in your Dear ImGui loop.
 - If you plan to use non-ASCII characters in your text, see the Unicode section below.
-- Configure Dear ImGui's clipboard functions since that is what this editor uses. This automatic if you use one of the backends provided by Dear ImGui.
+- Configure Dear ImGui's clipboard functions since that is what this editor uses. This is automatic if you use one of the backends provided by Dear ImGui.
 
 If you also want to use the TextDiff widget, you must:
 
