@@ -559,6 +559,7 @@ void Editor::renderMenuBar() {
 			if (ImGui::MenuItem("Show Custom Caret", nullptr, &showCustomCaret)) { toggleCustomCaret(); }
 			if (ImGui::MenuItem("Show Custom Line Numbers", nullptr, &showCustomLineNumbers)) { toggleCustomLineNumbers(); }
 			if (ImGui::MenuItem("Show Context Menus", nullptr, &showContextMenus)) { toggleContextMenus(); }
+			if (ImGui::MenuItem("Disable Built-in Find/Replace", nullptr, &disableFindReplace)) { toggleFindReplace(); }
 			if (ImGui::MenuItem("Enable Unicode Line Break Algorithm", nullptr, &enableUnicodeLineBreakAlgorithm)) { toggleLineBreak(); }
 
 			ImGui::Separator();
@@ -1474,6 +1475,32 @@ void Editor::toggleContextMenus() {
 		editor.ClearTextContextMenuCallback();
 		Toastr::Instance().Info("Context menus deactivated");
 	}
+}
+
+
+//
+//	Editor::toggleFindReplace
+//
+
+void Editor::toggleFindReplace() {
+	// see if we are disabling or not
+	if (disableFindReplace) {
+		auto keyMappings = editor.GetKeyMappings();
+		keyMappings.deleteMapping(ImGuiMod_Ctrl | ImGuiKey_F);
+		keyMappings.deleteMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_F);
+		keyMappings.deleteMapping(ImGuiMod_Ctrl | ImGuiKey_G);
+		editor.SetKeyMappings(keyMappings);
+		Toastr::Instance().Info("Built-in Find/Replace disabled");
+
+	} else {
+		auto keyMappings = editor.GetKeyMappings();
+		keyMappings.insertMapping(ImGuiMod_Ctrl | ImGuiKey_F, false, TextEditor::Function::openFindReplace);
+		keyMappings.insertMapping(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_F, false, TextEditor::Function::findAll);
+		keyMappings.insertMapping(ImGuiMod_Ctrl | ImGuiKey_G, false, TextEditor::Function::findNext);
+		editor.SetKeyMappings(keyMappings);
+		Toastr::Instance().Info("Built-in Find/Replace enabled");
+	}
+
 }
 
 

@@ -123,6 +123,7 @@ private:
 	void toggleCustomCaret();
 	void toggleCustomLineNumbers();
 	void toggleContextMenus();
+	void toggleFindReplace();
 	void toggleLineBreak();
 	void clearSquiggles();
 
@@ -165,6 +166,7 @@ private:
 	bool showCustomCaret = false;
 	bool showCustomLineNumbers = false;
 	bool showContextMenus = false;
+	bool disableFindReplace = false;
 	bool enableUnicodeLineBreakAlgorithm = false;
 	bool showDebugInformation = false;
 	bool showDebugWindow = false;
