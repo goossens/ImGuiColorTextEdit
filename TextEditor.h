@@ -246,7 +246,7 @@ public:
 		std::string text;
 	};
 
-	// list of changes to be applied by ApplyChanges
+	// list of changes to be applied by ApplyChanges or reported through the SetTransactionCallback
 	struct Changes : public std::vector<Change> {
 		// add changes
 		inline void insertText(DocPos pos, const std::string_view& text) { emplace_back(pos, text); }

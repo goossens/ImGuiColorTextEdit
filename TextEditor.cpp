@@ -1614,7 +1614,7 @@ void TextEditor::performFunction(Function function, ImGuiKeyChord keychord) {
 		case Function::handleDelete: if (!config.readOnly) handleDelete(false); break;
 		case Function::handleDeleteWholeWord: if (!config.readOnly) handleDelete(true); break;
 		case Function::handleBackspace: if (!config.readOnly) handleBackspace(false); break;
-		case Function::handleBackspaceWholeWord: if (!config.readOnly) handleBackspace(false); break;
+		case Function::handleBackspaceWholeWord: if (!config.readOnly) handleBackspace(true); break;
 		case Function::removeSelectedLines: if (!config.readOnly) removeSelectedLines(); break;
 		case Function::deindentLines: if (!config.readOnly) deindentLines(); break;
 		case Function::indentLines: if (!config.readOnly) indentLines(); break;
@@ -3371,7 +3371,7 @@ void TextEditor::KeyMappings::setDefaults() {
 	auto macOS = true;
 
 #else
-	auto macOS = true;
+	auto macOS = false;
 #endif
 
 	// runtime default only available after Dear ImGui has an initialized context
@@ -3497,10 +3497,7 @@ void TextEditor::KeyMappings::setDefaults() {
 //
 
 void TextEditor::KeyMappings::insertMapping(ImGuiKeyChord keychord, bool repeat, Function function) {
-	if (keychords.contains(keychord)) {
-		deleteMapping(keychord);
-	}
-
+	deleteMapping(keychord);
 	emplace_back(keychord, repeat ? ImGuiInputFlags_Repeat : ImGuiInputFlags_None, function);
 	keychords.emplace(keychord);
 }
@@ -3511,10 +3508,10 @@ void TextEditor::KeyMappings::insertMapping(ImGuiKeyChord keychord, bool repeat,
 //
 
 void TextEditor::KeyMappings::deleteMapping(ImGuiKeyChord keychord) {
-	if (keychords.contains(keychord)) {
-		std::erase_if(*this, [keychord](const KeyMapping& keyMapping) {
+	if (keychords.find(keychord) != keychords.end()) {
+		erase(std::remove_if(begin(), end(), [keychord](KeyMapping& keyMapping) {
 			return keyMapping.keychord == keychord;
-		});
+		}), end());
 
 		keychords.erase(keychord);
 	}
@@ -3528,11 +3525,11 @@ void TextEditor::KeyMappings::deleteMapping(ImGuiKeyChord keychord) {
 std::optional<TextEditor::Changes> TextEditor::Changes::validateAndOrder(const TextEditor& editor) const {
 	// validate all coordinates
 	for (auto& change : *this) {
-		if (!editor.IsValidPos(change.start)) {
+		if (!editor.isValidPos(change.start)) {
 			return std::nullopt;
 		}
 
-		if (!change.insert && (!editor.IsValidPos(change.end) || change.end < change.start)) {
+		if (!change.insert && (!editor.isValidPos(change.end) || change.end < change.start)) {
 			return std::nullopt;
 		}
 	}
