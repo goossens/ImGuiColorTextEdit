@@ -130,6 +130,7 @@ private:
 	void insertSimplifiedChinese();
 	void applyCompoundTransaction();
 	void applyValidatedCompoundTransaction();
+	void applyTransactionAggregation();
 
 	void loadWString();
 

@@ -571,6 +571,7 @@ void Editor::renderMenuBar() {
 			if (ImGui::MenuItem("Insert Simplified Chinese")) { insertSimplifiedChinese(); }
 			if (ImGui::MenuItem("Apply Compound Transaction")) { applyCompoundTransaction(); }
 			if (ImGui::MenuItem("Apply Validated Compound Transaction")) { applyValidatedCompoundTransaction(); }
+			if (ImGui::MenuItem("Apply Transaction Aggregation")) { applyTransactionAggregation(); }
 
 			ImGui::Separator();
 			if (ImGui::MenuItem("Load from std::wstring_view", nullptr, nullptr, !isSavable())) { loadWString(); }
@@ -1589,6 +1590,23 @@ void Editor::applyValidatedCompoundTransaction() {
 			validatedChanges.value(),
 			validatedChanges.value().applyChangesToPosition(editor, TextEditor::DocPos(16, 0)));
 	}
+}
+
+
+//
+//	Editor::applyTransactionAggregation
+//
+
+void Editor::applyTransactionAggregation() {
+	editor.StartTransactionAggregation();
+	editor.SelectRegion(TextEditor::DocPos(0, 0), TextEditor::DocPos(4, 0));
+	editor.IndentLines();
+	editor.SelectRegion(TextEditor::DocPos(4, 0), TextEditor::DocPos(6, 0));
+	editor.ToggleComments();
+	editor.SelectRegion(TextEditor::DocPos(6, 0), TextEditor::DocPos(8, 0));
+	editor.SelectionToUpperCase();
+	editor.InsertSectionText(TextEditor::DocPos(0, 0), "Insert Some Text\n");
+	editor.EndTransactionAggregation();
 }
 
 

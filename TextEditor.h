@@ -299,6 +299,10 @@ public:
 	inline bool CanRedo() const { return !config.readOnly && transactions.canRedo(); };
 	inline size_t GetUndoIndex() const { return transactions.getUndoIndex(); };
 
+	// transaction aggregation support
+	inline void StartTransactionAggregation() { transactions.startAggregation(cursors); }
+	inline void EndTransactionAggregation() { transactions.endAggregation(); }
+
 	// manipulate cursors and selections (line numbers are zero-based)
 	inline void SelectAll() { selectAll(); }
 	inline void SelectLine(size_t line) { selectLine(normalizeLine(line)); }
@@ -1772,7 +1776,7 @@ protected:
 
 		// constructors
 		Action() = default;
-		Action(Type t, DocPos s, DocPos e, const std::string_view& txt) : type(t), start(s), end(e), text(txt) {}
+		Action(Type type, DocPos start, DocPos end, const std::string_view& text) : type(type), start(start), end(end), text(text) {}
 
 		// properties
 		Type type;
@@ -1824,6 +1828,11 @@ protected:
 		inline bool canRedo() const { return undoIndex < size(); }
 		inline size_t getVersion() const { return version; }
 
+		void startAggregation(const Cursors& cursors);
+		void endAggregation();
+		void cancelAggregation();
+		inline bool isAggregating() const { return aggregating; }
+
 		// set transaction callback
 		inline void setCallback(std::function<void(const Changes&)> cb) { callback = cb; }
 		inline bool hasCallback() const { return callback != nullptr; }
@@ -1831,6 +1840,9 @@ protected:
 	private:
 		size_t undoIndex = 0;
 		size_t version = 0;
+		bool aggregating = false;
+		size_t aggregationIndex;
+		Cursors aggregationBefore;
 		std::function<void(Changes&)> callback;
 	} transactions;
 
