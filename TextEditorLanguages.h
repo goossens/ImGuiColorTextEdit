@@ -13,7 +13,7 @@
 //	by commenting out or removing the corresponding include and RegisterLanguage statements.
 //
 //	One important note is that some languages reuse parts of the C language definition so although you
-//	might not need C directly, if you use AngelScript, C++, C#, GLSL, HLSL, Lua, Python, SQL or Wgsl,
+//	might not need C directly, if you use AngelScript, C++, C#, GLSL, HLSL, JavaScript, Lua, Python, Shell, SQL or Wgsl,
 //	the C definition is automatically included.
 //
 //	If you want to add your own languages, you must create new language definition files in a place where
@@ -27,11 +27,13 @@
 #include "languages/TextEditorGcode.h"
 #include "languages/TextEditorGlsl.h"
 #include "languages/TextEditorHlsl.h"
+#include "languages/TextEditorJavaScript.h"
 #include "languages/TextEditorJson.h"
 #include "languages/TextEditorJulia.h"
 #include "languages/TextEditorLua.h"
 #include "languages/TextEditorMarkdown.h"
 #include "languages/TextEditorPython.h"
+#include "languages/TextEditorShell.h"
 #include "languages/TextEditorSql.h"
 #include "languages/TextEditorWgsl.h"
 
@@ -49,11 +51,13 @@ struct TextEditorLanguages {
 		TextEditor::RegisterLanguage("G-code", TextEditorGcode::getDefinition, {".gcode", ".nc", "ncc"});
 		TextEditor::RegisterLanguage("GLSL", TextEditorGlsl::getDefinition, {".glsl"});
 		TextEditor::RegisterLanguage("HLSL", TextEditorHlsl::getDefinition, {".hlsl"});
+		TextEditor::RegisterLanguage("JavaScript", TextEditorJavaScript::getDefinition, {".js", ".mjs"});
 		TextEditor::RegisterLanguage("JSON", TextEditorJson::getDefinition, {".json"});
 		TextEditor::RegisterLanguage("Julia", TextEditorJulia::getDefinition, {".jl"});
 		TextEditor::RegisterLanguage("Lua", TextEditorLua::getDefinition, {".lua"});
 		TextEditor::RegisterLanguage("Markdown", TextEditorMarkdown::getDefinition, {".md"});
 		TextEditor::RegisterLanguage("Python", TextEditorPython::getDefinition, {".py"});
+		TextEditor::RegisterLanguage("Shell", TextEditorShell::getDefinition, {".sh", ".bash"});
 		TextEditor::RegisterLanguage("SQL", TextEditorSql::getDefinition, {".sql"});
 		TextEditor::RegisterLanguage("WGSL", TextEditorWgsl::getDefinition, {".wgsl"});
 	}
