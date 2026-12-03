@@ -1395,12 +1395,17 @@ void TextEditor::handleMouseInteractions() {
 		} else if (selectingText && overText) {
 			cursors.updateCurrentCursor(cursorPos);
 			makeCursorVisible();
+
+		} else if (selectingColumn && overText) {
+			selectColumn(mousePos);
+			makeCursorVisible();
 		}
 
 	// end minimap scroll (if required)
 	} else if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
 		miniMapIsScrollbar = false;
 		selectingText = false;
+		selectingColumn = false;
 
 	// ignore other interactions when the editor is not hovered
 	} else if (ImGui::IsWindowHovered()) {
@@ -1488,6 +1493,7 @@ void TextEditor::handleMouseInteractions() {
 
 			} else {
 				// left mouse button single click
+				const auto columnCursor = ImGui::IsKeyDown(ImGuiMod_Shift) && ImGui::IsKeyDown(ImGuiMod_Alt);
 				const auto extendCursor = ImGui::IsKeyDown(ImGuiMod_Shift);
 
 				const auto addCursor = ImGui::GetIO().ConfigMacOSXBehaviors
@@ -1516,7 +1522,13 @@ void TextEditor::handleMouseInteractions() {
 
 				} else if (overText) {
 					// handle mouse clicks in text
-					if (extendCursor) {
+					if (columnCursor) {
+						selectColumn(mousePos);
+						autocomplete.cancel();
+						selectingText = false;
+						selectingColumn = true;
+
+					} else if (extendCursor) {
 						cursors.growCurrentCursor(cursorPos);
 						autocomplete.cancel();
 
@@ -1863,6 +1875,49 @@ void TextEditor::shrinkSelections() {
 					cursor.update(bracket->start, document.getRight(bracket->end));
 				}
 			}
+		}
+	}
+}
+
+
+//
+//	TextEditor::selectColumn
+//
+
+void TextEditor::selectColumn(ImVec2 mousePos) {
+	size_t row = static_cast<size_t>(std::round(mousePos.y / glyphSize.y));
+	size_t column = static_cast<size_t>(std::round((mousePos.x - textLeftOffset) / glyphSize.x));
+
+	if (mousePos.y < 0.0f) {
+		row = 0;
+
+	} else if (row >= typeSetter.size()) {
+		row = typeSetter.size() - 1;
+	}
+
+	if (mousePos.x < 0.0f) {
+		column = 0;
+	}
+
+	auto end = VisPos(row, column);
+	auto& mainCursor = cursors.getMain();
+	auto mainCursorStart = mainCursor.getInteractiveStart();
+
+	mainCursor.update(visPos2DocPos(normalizePos(VisPos(docPos2VisPos(mainCursorStart).row, column))));
+	cursors.clearAdditional();
+
+	auto start = docPos2VisPos(mainCursorStart);
+	auto left = std::min(start.column, end.column);
+	auto right = std::max(start.column, end.column);
+
+	if (end >= start) {
+		for (size_t i = start.row + 1; i <= end.row; i++) {
+			cursors.addCursor(visPos2DocPos(VisPos(i, left)), visPos2DocPos(VisPos(i, right)));
+		}
+
+	} else {
+		for (size_t i = end.row; i < start.row; i++) {
+			cursors.addCursor(visPos2DocPos(VisPos(i, left)), visPos2DocPos(VisPos(i, right)));
 		}
 	}
 }
@@ -2536,9 +2591,9 @@ void TextEditor::moveRight(bool select, bool fast) {
 //	TextEditor::moveTo
 //
 
-void TextEditor::moveTo(DocPos coordinate, bool select) {
+void TextEditor::moveTo(DocPos pos, bool select) {
 	cursors.clearAdditional();
-	cursors.updateCurrentCursor(coordinate, select);
+	cursors.updateCurrentCursor(pos, select);
 	makeCursorVisible();
 	navigatingVertically = false;
 }
@@ -8942,6 +8997,23 @@ void TextEditor::TypeSetter::screenPos2DocPos(const Document& document, ImVec2 s
 			glyphPos = DocPos(row.line, leftColumn == rightColumn ? index : index - 1);
 			cursorPos = DocPos(row.line, leftDiff <= rightDiff ? index - 1 : index);
 		}
+	}
+}
+
+
+//
+//	TextEditor::TypeSetter::normalizeRow
+//
+
+size_t TextEditor::TypeSetter::normalizeRow(size_t row) const {
+	if (totalRows == 0) {
+		return 0;
+
+	} else if (row >= totalRows) {
+		return totalRows - 1;
+
+	} else {
+		return row;
 	}
 }
 

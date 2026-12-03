@@ -1989,6 +1989,7 @@ protected:
 		void screenPos2DocPos(const Document& document, ImVec2 screenPos, DocPos& glyphPos, DocPos& cursorPos) const;
 
 		// normalize and validate positions
+		size_t normalizeRow(size_t row) const;
 		VisPos normalizePos(VisPos pos) const;
 		inline bool isValidPos(VisPos pos) const { return pos.row < totalRows && pos.column < at(pos.row).columns; }
 
@@ -2178,6 +2179,7 @@ protected:
 	// coordinate normalization
 	inline size_t normalizeLine(size_t line) const { return document.normalizeLine(line); }
 	inline DocPos normalizePos(DocPos pos) const { return document.normalizePos(pos); }
+	inline size_t normalizeRow(size_t row) const { return typeSetter.normalizeRow(row); }
 	inline VisPos normalizePos(VisPos pos) const { return typeSetter.normalizePos(pos); }
 
 	// coordinate transformation
@@ -2198,6 +2200,7 @@ protected:
 	void selectToBrackets(bool includeBrackets);
 	void growSelections();
 	void shrinkSelections();
+	void selectColumn(ImVec2 mousePos);
 
 	// clipboard actions
 	void cut();
@@ -2268,7 +2271,7 @@ protected:
 	inline void moveToBottom(bool select) { moveTo(document.getBottom(), select); }
 	inline void moveToStartOfLine(bool select) { moveTo(document.getStartOfLine(cursors.getCurrent().getInteractiveEnd()), select); }
 	inline void moveToEndOfLine(bool select) { moveTo(document.getEndOfLine(cursors.getCurrent().getInteractiveEnd()), select); }
-	void moveTo(DocPos coordinate, bool select);
+	void moveTo(DocPos pos, bool select);
 
 	// add/delete characters
 	void handleCharacter(ImWchar codepoint);
@@ -2418,6 +2421,7 @@ protected:
 	bool scrolling = false;
 	ImVec2 scrollStart;
 	bool selectingText = false;
+	bool selectingColumn = false;
 	bool deletesHappened = false;
 	std::function<void()> delayedChangeCallback;
 	std::chrono::milliseconds delayedChangeDelay;
