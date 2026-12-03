@@ -959,7 +959,7 @@ public:
 		// static const Language* Sql();
 		//
 		// use the new language registry instead: TextEditor::LookupLanguage("Language Name");
-		// available default languages: AngelScript, C, C++, C#, G-code, GLSL, HLSL, JSON, Julia, Lua, Markdown, Python, SQL, WGSL
+		// available default languages: AngelScript, C, C++, C#, G-code, GLSL, HLSL, JavaScript, JSON, Julia, Lua, Markdown, Python, Shell, SQL, WGSL
 		// integrators can adjust this list by editing the TextEditorLanguages.h file
 	};
 
