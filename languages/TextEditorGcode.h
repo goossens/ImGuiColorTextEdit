@@ -114,12 +114,11 @@ struct TextEditorGcode {
 		return i;
 	}
 
-	static const TextEditor::Language* getDefinition() {
+	static TextEditor::Language* getDefinition() {
 		static bool initialized = false;
 		static TextEditor::Language language;
 
 		if (!initialized) {
-			language.name = "Gcode";
 			language.commentStart = "(";
 			language.commentEnd = ")";
 			language.singleLineComment = ";";

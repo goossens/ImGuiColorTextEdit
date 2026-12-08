@@ -28,7 +28,7 @@ struct TextEditorCs {
 		TextEditor::Iterator i = start;
 		TextEditor::Iterator marker;
 
-	
+
 {
 	ImWchar yych;
 	unsigned int yyaccept = 0;
@@ -555,7 +555,7 @@ yy49:
 		TextEditor::Iterator i = start;
 		TextEditor::Iterator marker;
 
-	
+
 {
 	ImWchar yych;
 	yych = i < end ? *i : 0;
@@ -600,12 +600,11 @@ yy58:
 
 	}
 
-	static const TextEditor::Language* getDefinition() {
+	static TextEditor::Language* getDefinition() {
 		static bool initialized = false;
 		static TextEditor::Language language;
 
 		if (!initialized) {
-			language.name = "C#";
 			language.preprocess = '#';
 			language.singleLineComment = "//";
 			language.commentStart = "/*";

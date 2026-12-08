@@ -25,7 +25,7 @@ struct TextEditorGlsl {
 		TextEditor::Iterator i = start;
 		TextEditor::Iterator marker;
 
-	
+
 {
 	ImWchar yych;
 	yych = i < end ? *i : 0;
@@ -47,12 +47,11 @@ yy3:
 
 	}
 
-	static const TextEditor::Language* getDefinition() {
+	static TextEditor::Language* getDefinition() {
 		static bool initialized = false;
 		static TextEditor::Language language;
 
 		if (!initialized) {
-			language.name = "GLSL";
 			language.preprocess = '#';
 			language.singleLineComment = "//";
 			language.commentStart = "/*";

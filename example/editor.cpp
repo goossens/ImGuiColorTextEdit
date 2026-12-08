@@ -99,13 +99,11 @@ struct Rainbow {
 		return ++start;
 	}
 
-	static const TextEditor::Language* getDefinition() {
+	static TextEditor::Language* getDefinition() {
 		static bool initialized = false;
 		static TextEditor::Language language;
 
 		if (!initialized) {
-			language.name = "Rainbow";
-
 			language.customTokenizer = tokenize;
 			initialized = true;
 		}
@@ -899,6 +897,13 @@ void Editor::renderSaveAs() {
 		// open selected file if required
 		if (dialog.SelectedSaveAs()) {
 			filename = dialog.GetSelectedPath();
+
+			auto language = editor.GetLanguage();
+
+			if (language && language->extensions.size()) {
+				filename.replace_extension(language->extensions[0]);
+			}
+
 			saveFile();
 			state = State::edit;
 		}

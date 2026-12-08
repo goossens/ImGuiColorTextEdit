@@ -863,6 +863,9 @@ public:
 		// name of the language
 		std::string name;
 
+		// file extensions associated with language
+		std::vector<std::string> extensions;
+
 		// flag to describe if keywords and identifiers are case sensitive (which is the default)
 		bool caseSensitive = true;
 
@@ -976,7 +979,7 @@ public:
 	// access language registry
 
 	// add a language definition to the registry
-	static void RegisterLanguage(const std::string name, std::function<const Language*()> creator, const std::vector<std::string> extensions);
+	static void RegisterLanguage(const std::string name, std::function<Language*()> creator, const std::vector<std::string> extensions);
 
 	// return the named language definition or nullptr if name is unknown
 	static const Language* LookupLanguage(const std::string& name);
@@ -986,6 +989,7 @@ public:
 
 	// get sorted list of registered language names
 	static const std::vector<std::string> GetRegisteredLanguages();
+	static const std::vector<std::string> GetExtensionsByLanguage(const std::string& name);
 
 	// iterate through identifiers detected by the colorizer (based on current language)
 	inline void IterateIdentifiers(std::function<void(const std::string& identifier)> callback) const { document.iterateIdentifiers(callback); }
@@ -2430,10 +2434,16 @@ protected:
 	std::function<void()> languageChangedCallback;
 
 	// buildin language support
-	static inline std::vector<std::string> builtinLanguages;
-	static inline std::unordered_set<std::string> builtinLanguagesIndex;
-	static inline std::unordered_map<std::string, std::function<const Language*()>> builtinLanguageCreators;
-	static inline std::unordered_map<std::string, std::function<const Language*()>> builtinLanguageExtensions;
+	struct LanguageRegistration {
+		std::string name;
+		std::function<Language*()> creator;
+		std::vector<std::string> extensions;
+	};
+
+	static inline std::vector<LanguageRegistration> builtinLanguages;
+	static inline std::unordered_map<std::string, size_t> builtinLanguageNameIndex;
+	static inline std::unordered_map<std::string, size_t> builtinLanguageExtensionIndex;
+	static inline std::vector<std::string> builtinLanguageNames;
 	static inline bool languagesRegistered = false;
 
 	// color palette support

@@ -164,12 +164,11 @@ struct TextEditorShell {
 		return start;
 	}
 
-	static const TextEditor::Language* getDefinition() {
+	static TextEditor::Language* getDefinition() {
 		static bool initialized = false;
 		static TextEditor::Language language;
 
 		if (!initialized) {
-			language.name = "Shell";
 			language.singleLineComment = "#";
 			language.hasSingleQuotedStrings = true;
 			language.hasDoubleQuotedStrings = true;

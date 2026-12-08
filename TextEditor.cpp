@@ -11554,15 +11554,22 @@ void TextEditor::SetLanguage(const Language* language) {
 //	TextEditor::RegisterLanguage
 //
 
-void TextEditor::RegisterLanguage(const std::string name, std::function<const Language*()> creator, const std::vector<std::string> extensions) {
-	builtinLanguages.emplace_back(name);
-	builtinLanguagesIndex.emplace(name);
-	std::sort(builtinLanguages.begin(), builtinLanguages.end());
-	builtinLanguageCreators[name] = creator;
+void TextEditor::RegisterLanguage(const std::string name, std::function<Language*()> creator, const std::vector<std::string> extensions) {
+	// create new record
+	auto index = builtinLanguages.size();
+	builtinLanguages.emplace_back(LanguageRegistration{name, creator, extensions});
+
+	// update indices
+	builtinLanguageNameIndex[name] = index;
 
 	for (auto& extension : extensions) {
-		builtinLanguageExtensions[extension] = creator;
+		builtinLanguageExtensionIndex[extension] = index;
 	}
+
+
+	// update name list for fast access
+	builtinLanguageNames.emplace_back(name);
+	std::sort(builtinLanguageNames.begin(), builtinLanguageNames.end());
 }
 
 
@@ -11576,11 +11583,21 @@ const TextEditor::Language* TextEditor::LookupLanguage(const std::string& name) 
 		languagesRegistered = true;
 	}
 
-	if (builtinLanguagesIndex.find(name) == builtinLanguagesIndex.end()) {
+	auto index = builtinLanguageNameIndex.find(name);
+
+	if (index == builtinLanguageNameIndex.end()) {
 		return nullptr;
 
 	} else {
-		return builtinLanguageCreators[name]();
+		auto& registration = builtinLanguages[index->second];
+		auto language = registration.creator();
+
+		if (language->name.empty()) {
+			language->name = registration.name;
+			language->extensions = registration.extensions;
+		}
+
+		return language;
 	}
 }
 
@@ -11595,11 +11612,21 @@ const TextEditor::Language* TextEditor::LookupLanguageByExtension(const std::str
 		languagesRegistered = true;
 	}
 
-	if (builtinLanguageExtensions.find(extension) == builtinLanguageExtensions.end()) {
+	auto index = builtinLanguageExtensionIndex.find(extension);
+
+	if (index == builtinLanguageExtensionIndex.end()) {
 		return nullptr;
 
 	} else {
-		return builtinLanguageExtensions[extension]();
+		auto& registration = builtinLanguages[index->second];
+		auto language = registration.creator();
+
+		if (language->name.empty()) {
+			language->name = registration.name;
+			language->extensions = registration.extensions;
+		}
+
+		return language;
 	}
 }
 
@@ -11614,5 +11641,5 @@ const std::vector<std::string> TextEditor::GetRegisteredLanguages() {
 		languagesRegistered = true;
 	}
 
-	return builtinLanguages;
+	return builtinLanguageNames;
 }
