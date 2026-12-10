@@ -186,6 +186,15 @@ struct TextEditorShell {
 			for (auto& keyword : keywords) { language.keywords.insert(keyword); }
 			for (auto& declaration : declarations) { language.declarations.insert(declaration); }
 
+			language.keywordBlocks.emplace_back("if", "fi");
+			language.keywordBlocks.emplace_back("if", "elif");
+			language.keywordBlocks.emplace_back("if", "else");
+			language.keywordBlocks.emplace_back("elif", "fi");
+			language.keywordBlocks.emplace_back("elif", "else");
+			language.keywordBlocks.emplace_back("else", "fi");
+			language.keywordBlocks.emplace_back("for", "done");
+			language.keywordBlocks.emplace_back("while", "done");
+
 			language.isPunctuation = TextEditorC::isPunctuation;
 			language.getIdentifier = TextEditorC::getIdentifier;
 			language.getNumber = TextEditorC::getNumber;

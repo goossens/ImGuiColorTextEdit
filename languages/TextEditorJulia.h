@@ -378,12 +378,12 @@ struct TextEditorJulia {
 			language.stringEscape = '\\';
 
 			static const char* const keywords[] = {
-				"begin", "break", "catch", "continue", "do", "else", "elseif", "end", "export", "false", "finally", "for",
-				"if", "import", "in", "isa", "let", "quote", "return", "true", "try", "using", "where", "while"
+				"baremodule", "begin", "break", "catch", "const", "continue", "do", "else", "elseif", "end", "export",
+				"false", "finally", "for", "function", "global", "if", "import", "let", "in", "isa", "let", "local",
+				"macro", "module", "quote", "return", "struct", "true", "try", "using", "where", "while"
 			};
 
 			static const char* const declarations[] = {
-				"baremodule", "const", "function", "global", "local", "macro", "module", "struct",
 				"AbstractArray", "AbstractChar", "AbstractDict", "AbstractFloat", "AbstractMatrix", "AbstractRange",
 				"AbstractSet", "AbstractString", "AbstractVector", "Any", "Array", "BigFloat", "BigInt", "Bool", "Char",
 				"Complex", "ComplexF32", "ComplexF64", "DataType", "Dict", "Exception", "Expr", "Float16", "Float32",
@@ -407,6 +407,26 @@ struct TextEditorJulia {
 			for (auto& keyword : keywords) { language.keywords.insert(keyword); }
 			for (auto& declaration : declarations) { language.declarations.insert(declaration); }
 			for (auto& identifier : identifiers) { language.identifiers.insert(identifier); }
+
+			language.keywordBlocks.emplace_back("module", "end");
+			language.keywordBlocks.emplace_back("struct", "end");
+			language.keywordBlocks.emplace_back("function", "end");
+			language.keywordBlocks.emplace_back("let", "end");
+			language.keywordBlocks.emplace_back("do", "end");
+			language.keywordBlocks.emplace_back("begin", "end");
+			language.keywordBlocks.emplace_back("if", "end");
+			language.keywordBlocks.emplace_back("if", "elsif");
+			language.keywordBlocks.emplace_back("if", "else");
+			language.keywordBlocks.emplace_back("elsif", "end");
+			language.keywordBlocks.emplace_back("elsif", "else");
+			language.keywordBlocks.emplace_back("else", "end");
+			language.keywordBlocks.emplace_back("for", "end");
+			language.keywordBlocks.emplace_back("while", "end");
+			language.keywordBlocks.emplace_back("try", "catch");
+			language.keywordBlocks.emplace_back("catch", "end");
+			language.keywordBlocks.emplace_back("catch", "else");
+			language.keywordBlocks.emplace_back("catch", "finally");
+			language.keywordBlocks.emplace_back("finally", "end");
 
 			language.isWord = isIdentifierChar;
 			language.isPunctuation = isPunctuation;

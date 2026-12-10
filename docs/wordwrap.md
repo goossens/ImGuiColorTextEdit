@@ -84,5 +84,5 @@ struct LineBreakConfig {
 
 ### Notes:
 
-* The editor always renders all glyphs so users can select and/or edit them. This means that whitespace at a soft break point is visible unlike in some other editors where they are suppressed.
-* On a soft break, an automatic indent is applied to line up wrapped text with the previous line. This indent is only a visual feature and whitespaces are not inserted into the text/
+- The editor always renders all glyphs so users can select and/or edit them. This means that whitespace at a soft break point is visible unlike in some other editors where they are suppressed.
+- On a soft break, an automatic indent is applied to line up wrapped text with the previous line. This indent is only a visual feature and whitespaces are not inserted into the text/

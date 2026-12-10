@@ -190,7 +190,7 @@ bool TextEditor::render(const char* title, const ImVec2& size, ImGuiChildFlags c
 		renderActiveBracketBackground();
 		renderSelections();
 		renderTextMarkers();
-		renderMatchingBracketLines();
+		renderCodeBlockLines();
 		renderSquiggles();
 		renderText();
 		renderCursorCarets();
@@ -301,7 +301,7 @@ void TextEditor::renderActiveBracketBackground() {
 		// render active bracket pair
 		const auto active = bracketeer.getEnclosingBrackets(cursors.getMain().getInteractiveEnd());
 
-		if (active != bracketeer.end() && active->visible) {
+		if (active != bracketeer.end()) {
 			if (document[active->start.line].foldingState != FoldingState::hidden) {
 				const auto startVis = docPos2VisPos(active->start);
 
@@ -438,21 +438,20 @@ void TextEditor::renderTextMarkers() {
 
 
 //
-//	TextEditor::renderMatchingBracketLines
+//	TextEditor::renderCodeBlockLines
 //
 
-void TextEditor::renderMatchingBracketLines() {
-	if (config.showMatchingBrackets && bracketeer.size()) {
+void TextEditor::renderCodeBlockLines() {
+	if (config.showCodeBlockLines && bracketeer.size()) {
 		const auto active = bracketeer.getEnclosingBrackets(cursors.getMain().getInteractiveEnd());
 
 		// render bracket pair lines
-		for (auto bracket = bracketeer.begin(); bracket < bracketeer.end(); bracket++) {
-			if (bracket->visible &&
-				document[bracket->start.line].foldingState != FoldingState::folded &&
-				document[bracket->start.line].foldingState != FoldingState::hidden) {
+		for (auto i = bracketeer.begin(); i < bracketeer.end(); i++) {
+			if (document[i->start.line].foldingState != FoldingState::folded &&
+				document[i->start.line].foldingState != FoldingState::hidden) {
 
-				const auto startVisPos = docPos2VisPos(bracket->start);
-				const auto endVisPos = docPos2VisPos(bracket->end);
+				const auto startVisPos = docPos2VisPos(i->start);
+				const auto endVisPos = docPos2VisPos(i->end);
 
 				if (startVisPos.row <= lastVisibleRow &&
 					endVisPos.row >= firstVisibleRow &&
@@ -463,13 +462,41 @@ void TextEditor::renderMatchingBracketLines() {
 					const auto startY = cursorScreenPos.y + std::max(startVisPos.row + 1, firstVisibleRow) * glyphSize.y;
 					const auto endY = cursorScreenPos.y + std::min(endVisPos.row, lastVisibleRow) * glyphSize.y;
 
-					const auto color = palette.get(bracket == active ? Color::matchingBracketActive : Color::whitespace);
+					const auto color = palette.get(i == active ? Color::matchingBracketActive : Color::whitespace);
+					drawList->AddLine(ImVec2(lineX, startY), ImVec2(lineX, endY), color);
+				}
+			}
+		}
+	}
+
+	if (config.showCodeBlockLines && codeBlocks.size()) {
+		const auto active = codeBlocks.getEnclosingBlock(cursors.getMain().getInteractiveEnd());
+
+		// render block lines
+		for (auto i = codeBlocks.begin(); i < codeBlocks.end(); i++) {
+			if (document[i->start.line].foldingState != FoldingState::folded &&
+				document[i->start.line].foldingState != FoldingState::hidden) {
+
+				const auto startVisPos = docPos2VisPos(i->start);
+				const auto endVisPos = docPos2VisPos(i->end);
+
+				if (startVisPos.row <= lastVisibleRow &&
+					endVisPos.row >= firstVisibleRow &&
+					endVisPos.row - startVisPos.row > 1) {
+
+					const auto column = std::min(startVisPos.column, endVisPos.column);
+					const auto lineX = cursorScreenPos.x + textLeftOffset + column * glyphSize.x;
+					const auto startY = cursorScreenPos.y + std::max(startVisPos.row + 1, firstVisibleRow) * glyphSize.y;
+					const auto endY = cursorScreenPos.y + std::min(endVisPos.row + (i->type == 0 ? 1 : 0), lastVisibleRow) * glyphSize.y;
+
+					const auto color = palette.get(i == active ? Color::matchingBracketActive : Color::whitespace);
 					drawList->AddLine(ImVec2(lineX, startY), ImVec2(lineX, endY), color);
 				}
 			}
 		}
 	}
 }
+
 
 //
 //	renderSquiggle
@@ -1165,7 +1192,8 @@ bool TextEditor::updateState() {
 	// the overlays determine what they need to do to update their state (could be nothing)
 	colorizer.update(config, document);
 	bracketeer.update(config, document);
-	lineFold.update(config, document, bracketeer);
+	codeBlocks.update(config, document);
+	lineFold.update(config, document, bracketeer, codeBlocks);
 	cursors.update(document);
 
 	float unused;
@@ -1209,6 +1237,7 @@ bool TextEditor::updateState() {
 	// reset overlay "dirty" flags
 	document.resetUpdated();
 	bracketeer.resetUpdated();
+	codeBlocks.resetUpdated();
 	lineFold.resetUpdated();
 	typeSetter.resetUpdated();
 
@@ -5188,7 +5217,8 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 			if (glyph == start) {
 				// mark whitespaces
 				if (CodePoint::isWhiteSpace(glyph->codepoint)) {
-					(glyph++)->color = Color::whitespace;
+					setColor(glyph, glyph + 1, Color::whitespace);
+					glyph++;
 
 				// are we starting a multiline comment
 				} else if (language->commentStart.size() && matches(glyph, end, language->commentStart)) {
@@ -5222,17 +5252,71 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 				// are we starting a single quoted string
 				} else if (language->hasSingleQuotedStrings && glyph->codepoint == CodePoint::singleQuote) {
 					state = LineState::inSingleQuotedString;
-					(glyph++)->color = Color::string;
+					setColor(glyph, glyph + 1, Color::string);
+					glyph++;
 
 				// are we starting a double quoted string
 				} else if (language->hasDoubleQuotedStrings && glyph->codepoint == CodePoint::doubleQuote) {
 					state = LineState::inDoubleQuotedString;
-					(glyph++)->color = Color::string;
+					setColor(glyph, glyph + 1, Color::string);
+					glyph++;
 
 				// is this a preprocessor line
 				} else if (language->preprocess && !nonWhiteSpace && glyph->codepoint == language->preprocess) {
-					setColor(line.begin(), end, Color::preprocessor);
-					glyph = end;
+					// mark it and skip whitespaces
+					setColor(glyph, glyph + 1, Color::preprocessor);
+					glyph++;
+
+					while (glyph < end && CodePoint::isWhiteSpace(glyph->codepoint)) {
+						setColor(glyph, glyph + 1, Color::whitespace);
+						glyph++;
+					}
+
+					// determine preprocessor directive
+					auto preprocessorStart = glyph;
+
+					while (glyph < end && CodePoint::isLetter(glyph->codepoint)) {
+						glyph++;
+					}
+
+					if (glyph != preprocessorStart) {
+						std::string directive;
+
+						for (auto i = preprocessorStart; i < glyph; i++) {
+							char utf8[4];
+							directive.append(utf8, CodePoint::write(utf8, i->codepoint));
+						}
+
+						// mark directive
+						setColor(preprocessorStart, glyph, Color::preprocessor);
+
+						// also set block marker if it is part of a foldabel section
+						if (language->preprocessorMarker2Index.find(directive) != language->preprocessorMarker2Index.end()) {
+							preprocessorStart->blockMarker = language->preprocessorMarker2Index.at(directive);
+						}
+
+						// special handling for include directives
+						if (directive == "include") {
+							// skip whitespaces
+							while (glyph < end && CodePoint::isWhiteSpace(glyph->codepoint)) {
+								setColor(glyph, glyph + 1, Color::whitespace);
+								glyph++;
+							}
+
+							// handle system level includes
+							if (glyph->codepoint == '<') {
+								while (glyph < end && glyph->codepoint != '>') {
+									setColor(glyph, glyph + 1, Color::string);
+									glyph++;
+								}
+
+								if (glyph->codepoint == '>') {
+									setColor(glyph, glyph + 1, Color::string);
+									glyph++;
+								}
+							}
+						}
+					}
 				}
 			}
 
@@ -5253,6 +5337,7 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 					const auto size = tokenEnd - tokenStart;
 					std::string identifier;
 					color = Color::identifier;
+					uint8_t blockMarker = 0;
 
 					for (auto i = tokenStart; i < tokenEnd; i++) {
 						ImWchar codepoint = *i;
@@ -5268,6 +5353,10 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 					if (language->keywords.find(identifier) != language->keywords.end()) {
 						color = Color::keyword;
 
+						if (language->codeblockMarker2Index.find(identifier) != language->codeblockMarker2Index.end()) {
+							blockMarker = language->codeblockMarker2Index.at(identifier);
+						}
+
 					} else if (language->declarations.find(identifier) != language->declarations.end()) {
 						color = Color::declaration;
 
@@ -5277,6 +5366,11 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 
 					// colorize identifier and move on
 					setColor(glyph, glyph + size, color);
+
+					if (blockMarker) {
+						glyph->blockMarker = blockMarker;
+					}
+
 					glyph += size;
 
 				// do we have a number
@@ -5293,11 +5387,13 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 
 				// is this punctuation
 				} else if (language->isPunctuation && language->isPunctuation(glyph->codepoint)) {
-					(glyph++)->color = Color::punctuation;
+					setColor(glyph, glyph + 1, Color::punctuation);
+					glyph++;
 
 				} else {
 					// I guess we don't know what this codepoint is
-					(glyph++)->color = Color::text;
+					setColor(glyph, glyph + 1, Color::text);
+					glyph++;
 				}
 			}
 
@@ -5343,7 +5439,8 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 			}
 
 			if (glyph == start) {
-				(glyph++)->color = Color::comment;
+				setColor(glyph, glyph + 1, Color::comment);
+				glyph++;
 			}
 
 		} else if (lineStateInStringLevel(state)) {
@@ -5361,21 +5458,25 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 					state = LineState::inText;
 
 				} else {
-					(glyph++)->color = Color::string;
+					setColor(glyph, glyph + 1, Color::string);
+					glyph++;
 				}
 
 			} else {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 			}
 
 		} else if (state == LineState::inOtherString) {
 			// stay in otherString state until we see the end sequence
 			// skip escaped characters
 			if (glyph->codepoint == language->stringEscape) {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 
 				if (glyph < end) {
-					(glyph++)->color = Color::string;
+					setColor(glyph, glyph + 1, Color::string);
+					glyph++;
 				}
 
 			} else if (matches(glyph, end, language->otherStringEnd)) {
@@ -5385,17 +5486,20 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 				state = LineState::inText;
 
 			} else {
-				(glyph++)->color = Color::string;
-			}
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
+ 			}
 
 		} else if (state == LineState::inOtherStringAlt) {
 			// stay in otherStringAlt state until we see the end sequence
 			// skip escaped characters
 			if (glyph->codepoint == language->stringEscape) {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 
 				if (glyph < end) {
-					(glyph++)->color = Color::string;
+					setColor(glyph, glyph + 1, Color::string);
+					glyph++;
 				}
 
 			} else if (matches(glyph, end, language->otherStringAltEnd)) {
@@ -5405,43 +5509,52 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 				state = LineState::inText;
 
 			} else {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 			}
 
 		} else if (state == LineState::inSingleQuotedString) {
 			// stay in single quote state until we see an end
 			// skip escaped characters
 			if (glyph->codepoint == language->stringEscape) {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 
 				if (glyph < end) {
-					(glyph++)->color = Color::string;
+					setColor(glyph, glyph + 1, Color::string);
+					glyph++;
 				}
 
 			} else if (glyph->codepoint == CodePoint::singleQuote) {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 				state = LineState::inText;
 
 			} else {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 			}
 
 		} else if (state == LineState::inDoubleQuotedString) {
 			// stay in double quote state until we see an end
 			// skip escaped characters
 			if (glyph->codepoint == language->stringEscape) {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 
 				if (glyph < end) {
-					(glyph++)->color = Color::string;
+					setColor(glyph, glyph + 1, Color::string);
+					glyph++;
 				}
 
 			} else if (glyph->codepoint == CodePoint::doubleQuote) {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 				state = LineState::inText;
 
 			} else {
-				(glyph++)->color = Color::string;
+				setColor(glyph, glyph + 1, Color::string);
+				glyph++;
 			}
 		}
 	}
@@ -5522,12 +5635,19 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 	// see if the configuration changed
 	const bool configChanged =
 		showMatchingBrackets != config.showMatchingBrackets ||
+		showCodeBlockLines != config.showCodeBlockLines ||
+		lineFolding != config.lineFolding ||
 		language != config.language;
 
 	showMatchingBrackets = config.showMatchingBrackets;
+	showCodeBlockLines = config.showCodeBlockLines;
+	lineFolding = config.lineFolding;
 	language = config.language;
 
-	if (configChanged && !showMatchingBrackets) {
+	// see if bracket data is required
+	auto required = language && (showMatchingBrackets || showCodeBlockLines || lineFolding);
+
+	if (configChanged && !required) {
 		// if configuration changed, clear the bracket pair list
 		clear();
 
@@ -5546,7 +5666,7 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 			}
 		}
 
-	} else if (showMatchingBrackets && (configChanged || document.isUpdated())) {
+	} else if (required && (configChanged || document.isUpdated())) {
 		// if configuration or document changed, recalculate bracket pair list
 		static const Color bracketColors[] = {
 			Color::matchingBracketLevel1,
@@ -5571,7 +5691,7 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 				if (isBracketCandidate(glyph) && CodePoint::isBracketOpener(glyph.codepoint)) {
 					// start a new level
 					levels.emplace_back(size());
-					emplace_back(glyph.codepoint, DocPos(line, index), static_cast<ImWchar>(0), DocPos(0, 0), level, true);
+					emplace_back(glyph.codepoint, DocPos(line, index), static_cast<ImWchar>(0), DocPos(0, 0), level);
 					glyph.color = bracketColors[level % 3];
 					level++;
 
@@ -5610,39 +5730,6 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 				document[start.line][start.index].color = Color::matchingBracketError;
 				erase(begin() + *i);
 			}
-		}
-
-		// process invisible blocks for languages that are indentation based
-		if (language && language->indentationForBlocks) {
-			for (size_t i = 0; i < document.size(); i++) {
-				if (document[i].size()) {
-					const auto currentIndent = document[i].indent;
-					auto endLine = i;
-					auto done = false;
-
-					for (size_t j = i + 1; j < document.size() && !done; j++) {
-						if (document[j].size()) {
-							const auto nextIndent = document[j].indent;
-
-							if (nextIndent > currentIndent) {
-								endLine = j;
-
-							} else {
-								done = true;
-							}
-						}
-					}
-
-					if (endLine > i) {
-						emplace_back(DocPos(i, 0), DocPos(endLine, document[endLine].size()));
-					}
-				}
-			}
-
-			// sort visible and invisible blocks by block start
-			std::sort(begin(), end(), [](const BracketPair& a, const BracketPair& b) {
-				return a.start < b.start;
-			});
 		}
 
 		updated = previous != *this;
@@ -5721,6 +5808,284 @@ TextEditor::Bracketeer::const_iterator TextEditor::Bracketeer::getInnerBrackets(
 	}
 
 	return brackets;
+}
+
+
+//
+//	TextEditor::CodeBlocks::update
+//
+
+void TextEditor::CodeBlocks::update(const Config& config, const Document& document) {
+	// see if the configuration changed
+	const bool configChanged =
+		showCodeBlockLines != config.showCodeBlockLines ||
+		lineFolding != config.lineFolding ||
+		language != config.language;
+
+	showCodeBlockLines = config.showCodeBlockLines;
+	lineFolding = config.lineFolding;
+	language = config.language;
+
+	// see if block data is required
+	auto required = language && (showCodeBlockLines || lineFolding);
+
+	if (configChanged && !required) {
+		clear();
+		updated = true;
+
+	} else if (required && (configChanged || document.isUpdated())) {
+		// copy old list so we can see if things have changed
+		const auto previous = *this;
+
+		// clear old list
+		clear();
+
+		// process blocks for languages that are indentation based
+		if (language && language->indentationForBlocks) {
+			processIndentBasedBlocks(document);
+		}
+
+		// process blocks for languages that are keyword based
+		if (language && language->keywordBlocks.size()) {
+			processKeywordBasedBlocks(document);
+		}
+
+		// process blocks for languages twith preprocessors
+		if (language && language->preprocess) {
+			processPreprocessorBlocks(document);
+		}
+
+		std::sort(begin(), end(), [](const Block& lhs, const Block& rhs) {
+			return lhs.start < rhs.start;
+		});
+
+		updated = previous != *this;
+	}
+}
+
+
+//
+//	TextEditor::CodeBlocks::processIndentBasedBlocks
+//
+
+void TextEditor::CodeBlocks::processIndentBasedBlocks(const Document& document) {
+	for (size_t i = 0; i < document.size(); i++) {
+		if (document[i].size()) {
+			const auto currentIndent = document[i].indent;
+			auto endLine = i;
+			auto done = false;
+
+			for (size_t j = i + 1; j < document.size() && !done; j++) {
+				if (document[j].size()) {
+					const auto nextIndent = document[j].indent;
+
+					if (nextIndent > currentIndent) {
+						endLine = j;
+
+					} else {
+						done = true;
+					}
+				}
+			}
+
+			if (endLine > i) {
+				auto start = document.findNextNonWhiteSpace(DocPos(i, 0), false);
+				auto end = document.getEndOfLine(DocPos(endLine, 0));
+				emplace_back(static_cast<uint8_t>(0), start, end, static_cast<size_t>(0));
+			}
+		}
+	}
+
+	// determine block levels
+	size_t level = 0;
+	size_t indent = 0;
+
+	for (auto& block : *this) {
+		auto blockIndent = document[block.start.line].indent;
+
+		if (blockIndent > indent) {
+			indent = blockIndent;
+			level++;
+
+		} else if (blockIndent < indent) {
+			indent = blockIndent;
+			level--;
+		}
+
+		block.level = level;
+	}
+}
+
+
+//
+//	TextEditor::CodeBlocks::processKeywordBasedBlocks
+//
+
+void TextEditor::CodeBlocks::processKeywordBasedBlocks(const Document& document) {
+	std::vector<size_t> levels;
+	size_t level = 0;
+
+	// process all the glyphs
+	for (size_t line = 0; line < document.size(); line++) {
+		for (size_t index = 0; index < document[line].size(); index++) {
+			auto& glyph = document[line][index];
+
+			// process block markers
+			if (glyph.color == Color::keyword && glyph.blockMarker) {
+				// handle a "block closer"
+				if (levels.size()) {
+					auto& lastBlock = at(levels.back());
+					const auto& endBlocks = language->codeblockStart2End.at(lastBlock.type);
+
+					if (endBlocks.find(glyph.blockMarker) != endBlocks.end()) {
+						// is this also a "block opener"
+						if (language->codeblockStart2End.find(glyph.blockMarker) != language->codeblockStart2End.end()) {
+							// set end of block to start of keyword
+							lastBlock.end = DocPos(line, index);
+
+						} else {
+							// set end of block to end of keyword
+							lastBlock.end = DocPos(line, index + language->codeblockIndex2Marker.at(glyph.blockMarker).size());
+						}
+
+						levels.pop_back();
+						level--;
+					}
+				}
+
+				if (language->codeblockStart2End.find(glyph.blockMarker) != language->codeblockStart2End.end()) {
+					// handle a "block opener"
+					levels.emplace_back(size());
+					const auto pos = document.findNextNonWhiteSpace(DocPos(line, 0));
+					emplace_back(glyph.blockMarker, pos, pos, level);
+					level++;
+				}
+			}
+		}
+	}
+}
+
+
+//
+//	TextEditor::CodeBlocks::processPreprocessorBlocks
+//
+
+void TextEditor::CodeBlocks::processPreprocessorBlocks(const Document& document) {
+	std::vector<size_t> levels;
+	size_t level = 0;
+
+	// process all the glyphs
+	for (size_t line = 0; line < document.size(); line++) {
+		for (size_t index = 0; index < document[line].size(); index++) {
+			auto& glyph = document[line][index];
+
+			// process block markers
+			if (glyph.color == Color::preprocessor && glyph.blockMarker) {
+				// handle a "block closer"
+				if (levels.size()) {
+					auto& lastBlock = at(levels.back());
+					const auto& endBlocks = language->preprocessorStart2End.at(lastBlock.type);
+
+					if (endBlocks.find(glyph.blockMarker) != endBlocks.end()) {
+						// is this also a "block opener"
+						if (language->preprocessorStart2End.find(glyph.blockMarker) != language->preprocessorStart2End.end()) {
+							// set end of block to start of directive
+							lastBlock.end = DocPos(line, index);
+
+						} else {
+							// set end of block to end of directive
+							lastBlock.end = DocPos(line, index + language->preprocessorIndex2Marker.at(glyph.blockMarker).size());
+						}
+
+						levels.pop_back();
+						level--;
+					}
+				}
+
+				if (language->preprocessorStart2End.find(glyph.blockMarker) != language->preprocessorStart2End.end()) {
+					// handle a "block opener"
+					levels.emplace_back(size());
+					const auto pos = document.findNextNonWhiteSpace(DocPos(line, 0));
+					emplace_back(glyph.blockMarker, pos, pos, level);
+					level++;
+				}
+			}
+		}
+	}
+}
+
+
+//
+//	TextEditor::CodeBlocks::getEnclosingBlock
+//
+
+TextEditor::CodeBlocks::const_iterator TextEditor::CodeBlocks::getEnclosingBlock(DocPos location) const {
+	auto block = cend();
+	bool done = false;
+
+	for (auto i = cbegin(); !done && i < end(); i++) {
+		// blocks are sorted so no need to go past specified location
+		if (i->isAfter(location)) {
+			done = true;
+		}
+
+		else if (i->isAround(location)) {
+			// this could be what we're looking for
+			block = i;
+		}
+	}
+
+	return block;
+}
+
+
+//
+//	TextEditor::CodeBlocks::getEnclosingBlock
+//
+
+TextEditor::CodeBlocks::const_iterator TextEditor::CodeBlocks::getEnclosingBlock(DocPos first, DocPos last) const {
+	auto block = cend();
+	bool done = false;
+
+	for (auto i = cbegin(); !done && i < end(); i++) {
+		// blocks are sorted so no need to go past specified location
+		if (i->isAfter(first)) {
+			done = true;
+		}
+
+		else if (i->isAround(first) && i->isAround(last)) {
+			// this could be what we're looking for
+			block = i;
+		}
+	}
+
+	return block;
+}
+
+
+//
+//	TextEditor::CodeBlocks::getInnerBlock
+//
+
+TextEditor::CodeBlocks::const_iterator TextEditor::CodeBlocks::getInnerBlock(DocPos first, DocPos last) const {
+	auto block = cend();
+	const auto outer = getEnclosingBlock(first, last);
+
+	if (outer != end()) {
+		bool done = false;
+
+		for (auto i = outer + 1; i < end() && !done; i++) {
+			if (i->level <= outer->level) {
+				done = true;
+
+			} else if (i->level == outer->level + 1 && i->start > first && i->end < last) {
+				block = i;
+				done = true;
+			}
+		}
+	}
+
+	return block;
 }
 
 
@@ -8434,49 +8799,50 @@ void TextEditor::LineBreak::updateSet(std::unordered_set<ImWchar>& set, std::str
 //	TextEditor::LineFold::update
 //
 
-bool TextEditor::LineFold::update(const Config& config, Document& document, const Bracketeer& bracketeer) {
-	// force update after previous (un)fold request
-	if (forceUpdate) {
-		forceUpdate = false;
-		updated = true;
-	}
+bool TextEditor::LineFold::update(const Config& config, Document& document, const Bracketeer& bracketeer, const CodeBlocks& codeBlocks) {
+	// see if the configuration changed
+	const bool configChanged =
+		lineFolding != config.lineFolding ||
+		language != config.language;
 
-	// see if configuration changed
-	if (lineFolding != config.lineFolding) {
-		lineFolding = config.lineFolding;
+	lineFolding = config.lineFolding;
+	language = config.language;
 
-		if (!lineFolding) {
-			// line folding is turned off, clear list and reset all lines
-			clear();
+	// see if line folding is required
+	auto required = language && lineFolding;
 
-			for (auto& line : document) {
-				line.foldingState = FoldingState::visible;
-			}
+	if (configChanged && !required) {
+		// clear folding list and reset all lines
+		clear();
+
+		for (auto& line : document) {
+			line.foldingState = FoldingState::visible;
 		}
 
 		updated = true;
-	}
 
-	// see if bracket layout changed
-	if (bracketeer.isUpdated()) {
-		updated = true;
-	}
-
-	// (re)build list of folding opportunities (if feature is on and updates have occurred)
-	if (lineFolding && updated) {
-		std::unordered_set<size_t> previouslyFolded;
+	} else if (required && (forceUpdate || configChanged || document.isUpdated())) {
+		// build new folding list
 		clear();
 
-		for (auto& bracketPair : bracketeer) {
-			// brackets must at least be one line apart
-			if (bracketPair.end.line - bracketPair.start.line >= 1) {
-				// we preserve old folding state
-				if (document[bracketPair.start.line].foldingState == FoldingState::folded) {
-					previouslyFolded.insert(bracketPair.start.line);
-				}
+		processBrackets(document, bracketeer);
+		processCodeBlocks(document, codeBlocks);
+		processComments(document);
 
-				// add to list
-				emplace_back(bracketPair.start.line, bracketPair.end.line);
+		if (language->sections) {
+			processSections(document);
+		}
+
+		std::sort(begin(), end(), [](const Fold& lhs, const Fold& rhs) {
+			return lhs.start < rhs.start;
+		});
+
+		// try to preserve old folding state
+		std::unordered_set<size_t> previouslyFolded;
+
+		for (const auto& fold : *this) {
+			if (document[fold.start].foldingState == FoldingState::folded) {
+				previouslyFolded.insert(fold.start);
 			}
 		}
 
@@ -8497,8 +8863,11 @@ bool TextEditor::LineFold::update(const Config& config, Document& document, cons
 				document[fold.start].foldingState = FoldingState::foldable;
 			}
 		}
+
+		updated = true;
 	}
 
+	forceUpdate = false;
 	return updated;
 }
 
@@ -8587,6 +8956,150 @@ void TextEditor::LineFold::unfoldAll(Document& document) {
 		if (document[fold.start].foldingState == FoldingState::folded) {
 			document[fold.start].foldingState = FoldingState::foldable;
 			forceUpdate = true;
+		}
+	}
+}
+
+
+//
+//	TextEditor::LineFold::processBrackets
+//
+
+void TextEditor::LineFold::processBrackets(const Document& document, const Bracketeer& bracketeer) {
+	for (auto& bracketPair : bracketeer) {
+		// ignore brackets that are on the same line
+		if (bracketPair.start.line != bracketPair.end.line) {
+			// see if bracket end is at end of line
+			auto end = bracketPair.end;
+			const auto& line = document[end.line];
+			const auto size = line.size();
+			bool isAtEnd = true;
+
+			for (auto i = end.index + 1; isAtEnd && i < size; i++) {
+				if (!TextEditor::CodePoint::isWhiteSpace(line[i].codepoint)) {
+					isAtEnd = false;
+				}
+			}
+
+			// if it isn't at the end of the line, don't include last line in fold
+			if (!isAtEnd && end.line > 0) {
+				end.line--;
+			}
+
+			emplace_back(bracketPair.start.line, end.line);
+		}
+	}
+}
+
+
+//
+//	TextEditor::LineFold::processCodeBlocks
+//
+
+void TextEditor::LineFold::processCodeBlocks(const Document& document, const CodeBlocks& codeBlocks) {
+	for (auto& block : codeBlocks) {
+		// ignore blocks that are on the same line
+		if (block.start.line != block.end.line) {
+			// see if block ends at end of line
+			auto end = block.end;
+			const auto& line = document[end.line];
+			const auto size = line.size();
+			bool isAtEnd = true;
+
+			for (auto i = end.index; isAtEnd && i < size; i++) {
+				if (!TextEditor::CodePoint::isWhiteSpace(line[i].codepoint)) {
+					isAtEnd = false;
+				}
+			}
+
+			// if it isn't at the end of the line, don't include last line in fold
+			if (!isAtEnd && end.line > 0) {
+				end.line--;
+			}
+
+			emplace_back(block.start.line, end.line);
+		}
+	}
+}
+
+
+//
+//	TextEditor::LineFold::processComments
+//
+
+void TextEditor::LineFold::processComments(const Document& document) {
+	static auto isDocumentationLine = [](const Line& line) {
+		auto result = false;
+
+		if (line.empty()) {
+			result = TextEditor::lineStateInComment(line.state);
+
+		} else {
+			auto i = line.begin();
+			auto end = line.end();
+
+			while (i < end && TextEditor::CodePoint::isWhiteSpace(i->codepoint)) {
+				i++;
+			}
+
+			if (i < end && i->color == TextEditor::Color::comment) {
+				while (i < end && i->color == TextEditor::Color::comment) {
+					i++;
+				}
+
+				if (i == end) {
+					result = true;
+				}
+			}
+		}
+
+		return result;
+	};
+
+	size_t i = 0;
+	size_t end = document.size();
+
+	while (i < end) {
+		if (isDocumentationLine(document[i])) {
+			auto j = i + 1;
+
+			while (j < end && isDocumentationLine(document[j])) {
+				j++;
+			}
+
+			if (j > i + 1) {
+				emplace_back(i, j - 1);
+			}
+
+			i = j;
+
+		} else {
+			i++;
+		}
+	}
+}
+
+
+//
+//	TextEditor::LineFold::processSections
+//
+
+void TextEditor::LineFold::processSections(const Document& document) {
+	std::vector<size_t> lines;
+
+	for (size_t i = 0; i < document.size(); i++) {
+		auto& line = document[i];
+
+		if (line.size() && line[0].color == Color::section) {
+			lines.emplace_back(i);
+		}
+	}
+
+	lines.emplace_back(document.size() - 1);
+
+	for (size_t i = 0; i < lines.size() - 1; i++) {
+		if ((lines[i + 1] - 1) - lines[i] > 1) {
+			emplace_back(lines[i], lines[i + 1] - 1);
 		}
 	}
 }
@@ -11470,6 +11983,7 @@ const TextEditor::Palette& TextEditor::GetDarkPalette() {
 		IM_COL32(224, 224, 240, 255),	// current line number
 		IM_COL32(255, 255, 255,   8),	// current line highlight
 		IM_COL32(255, 255, 255,  16),	// current line highlight border
+		IM_COL32( 90, 179, 155, 255),	// section
 
 		IM_COL32(255,  64,  64, 255),	// custom color 1
 		IM_COL32(255, 144,   0, 255),	// custom color 2
@@ -11511,6 +12025,7 @@ const TextEditor::Palette& TextEditor::GetLightPalette() {
 		IM_COL32(  0,   0,   0, 255),	// current line number
 		IM_COL32(  0,   0,   0,   8),	// current line highlight
 		IM_COL32(  0,   0,   0,  16),	// current line highlight border
+		IM_COL32( 65,   0, 255, 255),	// section
 
 		IM_COL32(255,  64,  64, 255),	// custom color 1
 		IM_COL32(255, 144,   0, 255),	// custom color 2
@@ -11556,7 +12071,7 @@ void TextEditor::SetLanguage(const Language* language) {
 
 void TextEditor::RegisterLanguage(const std::string name, std::function<Language*()> creator, const std::vector<std::string> extensions) {
 	// create new record
-	auto index = builtinLanguages.size();
+	const auto index = builtinLanguages.size();
 	builtinLanguages.emplace_back(LanguageRegistration{name, creator, extensions});
 
 	// update indices
@@ -11574,6 +12089,103 @@ void TextEditor::RegisterLanguage(const std::string name, std::function<Language
 
 
 //
+//	completeLanguageDefinition
+//
+
+static void completeLanguageDefinition(TextEditor::Language* language, const std::string& name, const std::vector<std::string>& extensions) {
+	// remember language name and associated file extensions
+	language->name = name;
+	language->extensions = extensions;
+
+	// handle preprocessor blocks (if required)
+	if (language->preprocess) {
+		static std::vector<std::pair<std::string, std::string>> preprocessorBlocks = {
+			{"if", "endif"},
+			{"if", "elsif"},
+			{"if", "else"},
+			{"elsif", "endif"},
+			{"elsif", "elsif"},
+			{"elsif", "else"},
+			{"else", "endif"},
+			{"ifdef", "endif"},
+			{"ifdef", "else"},
+			{"ifndef", "endif"},
+			{"ifndef", "else"}
+		};
+
+		uint8_t blockMarkerIndex = 1;
+
+		for (auto& block : preprocessorBlocks) {
+			uint8_t start;
+			uint8_t end;
+
+			// setup mapping between keyword strings and internal index
+			if (language->preprocessorMarker2Index.find(block.first) == language->preprocessorMarker2Index.end()) {
+				start = blockMarkerIndex++;
+				language->preprocessorMarker2Index[block.first] = start;
+				language->preprocessorIndex2Marker[start] = block.first;
+
+			} else {
+				start = language->preprocessorMarker2Index[block.first];
+			}
+
+			if (language->preprocessorMarker2Index.find(block.second) == language->preprocessorMarker2Index.end()) {
+				end = blockMarkerIndex++;
+				language->preprocessorMarker2Index[block.second] = end;
+				language->preprocessorIndex2Marker[end] = block.second;
+
+			} else {
+				end = language->preprocessorMarker2Index[block.second];
+			}
+
+			// build mapping between block starts and end
+			if (language->preprocessorStart2End.find(start) == language->preprocessorStart2End.end()) {
+				language->preprocessorStart2End[start] = {};
+			}
+
+			language->preprocessorStart2End[start].insert(end);
+		}
+	}
+
+	// process all keyword-based block definitions (if required)
+	if (language->keywordBlocks.size()) {
+		uint8_t blockMarkerIndex = 1;
+
+		for (auto& block : language->keywordBlocks) {
+			uint8_t start;
+			uint8_t end;
+
+			// setup mapping between keyword strings and internal index
+			if (language->codeblockMarker2Index.find(block.first) == language->codeblockMarker2Index.end()) {
+				start = blockMarkerIndex++;
+				language->codeblockMarker2Index[block.first] = start;
+				language->codeblockIndex2Marker[start] = block.first;
+
+			} else {
+				start = language->codeblockMarker2Index[block.first];
+			}
+
+			if (language->codeblockMarker2Index.find(block.second) == language->codeblockMarker2Index.end()) {
+				end = blockMarkerIndex++;
+				language->codeblockMarker2Index[block.second] = end;
+				language->codeblockIndex2Marker[end] = block.second;
+
+			} else {
+				end = language->codeblockMarker2Index[block.second];
+			}
+
+			// build mapping between block starts and end
+			if (language->codeblockStart2End.find(start) == language->codeblockStart2End.end()) {
+				language->codeblockStart2End[start] = {};
+			}
+
+			language->codeblockStart2End[start].insert(end);
+		}
+	}
+}
+
+
+//
 //	TextEditor::LookupLanguage
 //
 
@@ -11583,18 +12195,17 @@ const TextEditor::Language* TextEditor::LookupLanguage(const std::string& name) 
 		languagesRegistered = true;
 	}
 
-	auto index = builtinLanguageNameIndex.find(name);
+	const auto index = builtinLanguageNameIndex.find(name);
 
 	if (index == builtinLanguageNameIndex.end()) {
 		return nullptr;
 
 	} else {
-		auto& registration = builtinLanguages[index->second];
+		const auto& registration = builtinLanguages[index->second];
 		auto language = registration.creator();
 
 		if (language->name.empty()) {
-			language->name = registration.name;
-			language->extensions = registration.extensions;
+			completeLanguageDefinition(language, registration.name, registration.extensions);
 		}
 
 		return language;
@@ -11612,18 +12223,17 @@ const TextEditor::Language* TextEditor::LookupLanguageByExtension(const std::str
 		languagesRegistered = true;
 	}
 
-	auto index = builtinLanguageExtensionIndex.find(extension);
+	const auto index = builtinLanguageExtensionIndex.find(extension);
 
 	if (index == builtinLanguageExtensionIndex.end()) {
 		return nullptr;
 
 	} else {
-		auto& registration = builtinLanguages[index->second];
+		const auto& registration = builtinLanguages[index->second];
 		auto language = registration.creator();
 
 		if (language->name.empty()) {
-			language->name = registration.name;
-			language->extensions = registration.extensions;
+			completeLanguageDefinition(language, registration.name, registration.extensions);
 		}
 
 		return language;

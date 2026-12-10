@@ -29,20 +29,15 @@ In late December 2024, I decided that it was better for me to rewrite the code f
 the ground up while preserving the majority of the public APIs so it would be relatively
 simple for me (and others) to reuse my rewrite. One of my fundamental arguments
 for the rewrite was that the code had become hard to read and maintain (at least for me).
-I decided to create a more object-oriented internal architecture (see below) that made
-it clear who was responsible for what by using a layered approach. While rewriting
-the code, a number of new features were also added.
+I decided to create a more object-oriented internal architecture (see
+[documentation](docs/architecture.md)) that made it clear who was responsible for what
+by using a layered approach. While rewriting the code, a number of new features were also added.
 
 In April 2026, another large refactoring effort was undertaken to improve the
 architecture of the widget so that new features could be implemented. The biggest change
 was to make a distinction between document positions and visual positions (see below)
 which makes the editor use more of a Model-View-Controller (MVC) design pattern.
-This change enables implementation of Word Wrap, Line Folding and Minimaps but it breaks some
-API calls. We believe the public API is now better and more logical but it takes a little
-effort to port from the older versions to this new one. If you only want the old interface
-and forgo new features, the legacy release contains a version that is most compatible with
-older version of this editor. This legacy release will however not be maintained so you
-are warned.
+This change enables implementation of Word Wrap, Line Folding and Minimaps.
 
 The rewrites and now the maintenance of this code are part of a larger project
 ([ObjectTalk](https://github.com/goossens/ObjectTalk)) and this repository is simply
@@ -76,16 +71,16 @@ to register other language definitions.
 - Has no runtime dependencies other than Dear ImGui and the C++17 Standard Template Library (STL).
 - Has full undo/redo capabilities and supports native clipboard with UTF-8 encoded strings.
 - Has configurable key mappings (see [documentation](docs/keyMappings.md) for details).
-- Has extendable syntax highlighting for multiple builtin languages and APIs for custom languages.
+- Has extendable syntax highlighting for multiple [builtin languages](docs/languages.md) and APIs for custom languages.
 - Has support for filtering [builtin languages](docs/languages.md) at compile time and API to register more languages.
 - Has customizable color palettes (a dark and light version that work with Dear ImGui defaults are included).
 - Has option to automatically insert spaces on tabs.
-- Has find/replace user interface and API with full undo/redo (the user interface can be disabled through configurable key mappings).
+- Has find/replace user interface and API with full undo/redo (the user interface can be disabled through [configurable key mappings](docs/keyMappings.md)).
 - Find has options for whole word and/or case-sensitive searches.
 - Has support for configurable word wrap (see [description](docs/wordwrap.md), default is off).
 - Supports optional line folding like Visual Studio Code (default is off).
-- Folding works on brackets (for all languages) and on indentation for languages like Python.
-- Provides optional autocomplete framework (see [more information here](docs/autocomplete.md), default is off).
+- Folding works on brackets (for all languages), on indentation for languages like Python and on keywords for languages like Lua (see [documentation](docs/lineFolding.md) for details).
+- Provides optional autocomplete framework (see [documentation](docs/autocomplete.md) for details, default is off).
 - Has marker API to specify lines and/or line numbers to highlight and optional show tooltips (see [example](docs/markers.md)).
 - Has squiggle API to underline or highlight parts of the text like Visual Studio Code and optional show tooltips (see [example](docs/squiggles.md)).
 - Has optional full minimap similar to Visual Studio Code.
@@ -99,6 +94,7 @@ to register other language definitions.
 - If auto complete for paired glyphs is turned on, accidentally typed closing glyphs are ignored.
 - If auto complete for paired glyphs is turned on, selections can be surrounded by paired glyphs.
 - Supports bracket matching and coloring similar to Visual Studio Code (can be turned on and off).
+- Supports optional codeblock highlighting with lines on left side, default is on.
 - Supports multiple cursors and multiple selections.
 - Optionally highlight the line(s) currently under the cursor(s).
 - Provides auto indent with simplified implementation (can be turned on and off).
@@ -114,7 +110,6 @@ to register other language definitions.
 - Supports custom line number rendering through a callback (see [example](docs/customLineNumbers.md)).
 - Provides an example Language Server Protocol (LSP) bridge (see [example](docs/lsp.md)).
 - Provides an optional companion widget to show differences between versions of text (see below).
-- No longer uses regular expressions for colorizing text (see below).
 
 ## Integration
 
@@ -267,7 +262,7 @@ Regardless of whether 16 or 32 bit codepoints are used, it is your responsibilit
 to ensure Dear ImGui is configured with the correct font and font size. As of
 Dear ImGui v1.92, you can use dynamically sized fonts and use any font glyph
 without setting up glyph ranges or a font atlas yourself. All this functionality
-is in the Dear ImGui core and the TextEditor uses it. Please see the
+is in the Dear ImGui core and the TextEditor just uses it. Please see the
 [example application](example/) on how to use PushFont/PopFont around the
 TextEditor Render function. The demo app also shows how to increase/decrease
 the font size on the fly.

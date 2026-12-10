@@ -11,6 +11,7 @@ digraph "Editor" {
     "AutoComplete" [color="red", penwidth=2]
     "Colorizer" [color="red", penwidth=2]
     "Bracketeer" [color="red", penwidth=2]
+    "CodeBlocks" [color="red", penwidth=2]
     "LineFold" [color="red", penwidth=2]
     "MiniMap" [color="red", penwidth=2]
     "TypeSetter" [color="red", penwidth=2]
@@ -25,6 +26,7 @@ digraph "Editor" {
 	"TextEditor" -> "Cursors"
 	"TextEditor" -> "Colorizer"
 	"TextEditor" -> "Bracketeer"
+	"TextEditor" -> "CodeBlocks"
 	"TextEditor" -> "TypeSetter"
 	"TextEditor" -> "Transactions"
 	"TextEditor" -> "AutoComplete"
@@ -42,12 +44,14 @@ digraph "Editor" {
 	"Colorizer" -> "Document"
 	"Colorizer" -> "Language"
 	"Bracketeer" -> "Document"
+	"CodeBlocks" -> "Document"
 	"TypeSetter" -> "Document"
 	"TypeSetter" -> "LineBreak"
 	"TypeSetter" -> "VisPos"
 	"LineBreak" -> "Line"
 	"LineFold" -> "Document"
 	"LineFold" -> "Bracketeer"
+	"LineFold" -> "CodeBlocks"
 	"Cursors" -> "Cursor"
 	"Cursor" -> "DocPos"
 	"Document" -> "Line"

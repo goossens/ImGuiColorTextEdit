@@ -81,6 +81,11 @@ APIs use this second coordinate system but it is publicly exposed as are the
 translation function to and from DocPos. So if required, applications can
 also use it.
 
+The LineBreak class helps when word wrap is activated (More details about
+the available algorithms and how to configure them, can be found [here](wordwrap.md)).
+
+Line folding is supported by the LineFolding class (see below).
+
 #### Minimap
 
 This class keeps the state of the optional minimap.
@@ -94,9 +99,9 @@ user and uses an external callback to collect suggestions in the current context
 
 #### LineFold
 
-This class contains the algorithms for word wrap and it is used by the TypeSetter
-when this feature is activated. More details about the available algorithms and how
-to configure them, can be found [here](wordwrap.md).
+This class contains the algorithms for line folding and it is used by the TypeSetter
+when this feature is activated. Lie folding is supported by the Bracketeer and
+BlockMeister classes (see [details here](lineFolding.md)).
 
 #### Bracketeer
 
@@ -104,6 +109,12 @@ This class keeps track of where bracket pairs (parenthesis, square brackets and
 curly brackets) are in the document so they can be highlighted, colorized and
 selected when this feature is activated. It will also colorize unbalanced brackets
 as errors. Brackets in comments and strings are ignored.
+
+#### CodeBlocks
+
+This class keeps tracks of code blocks that are not based on brackets. It handles
+indentation based code blocks (e.g. Python), keyword based code blocks
+(e.g. Lua) and preprocessor based blocks (e.g. C).
 
 #### TextEditor
 
