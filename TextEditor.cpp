@@ -9801,11 +9801,6 @@ bool TextEditor::AutoComplete::render(Document& document, Cursors& cursors, Type
 	// open popup window
 	bool result = false;
 	const auto pos = typesetter.docPos2VisPos(document, currentLocation);
-
-	ImGui::SetNextWindowPos(ImVec2(
-		ImGui::GetCursorScreenPos().x + textOffset + pos.column * glyphSize.x,
-		ImGui::GetCursorScreenPos().y + (pos.row + 1) * glyphSize.y));
-
 	const auto suggestions = state.suggestions.size();
 
 	// an empty result while typing dismisses silently; only a manual trigger earns the "no suggestions" feedback
@@ -9815,8 +9810,29 @@ bool TextEditor::AutoComplete::render(Document& document, Cursors& cursors, Type
 
 	const auto visibleSuggestions = (suggestions == 0) ? 1 : std::min(static_cast<size_t>(10), suggestions);
 	const auto& style = ImGui::GetStyle();
-	const auto height = ImGui::GetFrameHeightWithSpacing() * visibleSuggestions + style.WindowPadding.y * 2.0f;
-	ImGui::SetNextWindowSize(ImVec2(configuration.suggestionWidth * glyphSize.x, height));
+	const ImVec2 size(
+		configuration.suggestionWidth * glyphSize.x,
+		ImGui::GetFrameHeightWithSpacing() * visibleSuggestions + style.WindowPadding.y * 2.0f);
+
+	// we keep the popup inside the editor's visible area by shifting it above
+	// and/or left of the the cursor if it doesn't fit below and/or
+	// right. Otherwise if imgui is built with multiviewport support the popup
+	// will leave its parent viewport to become a platform window, which steals
+	// focus from the editor on some window managers.
+	const auto visible = ImGui::GetCurrentWindow()->InnerRect;
+	const auto lineTop = ImGui::GetCursorScreenPos().y + pos.row * glyphSize.y;
+	auto x = ImGui::GetCursorScreenPos().x + textOffset + pos.column * glyphSize.x;
+	auto y = lineTop + glyphSize.y;
+
+	if (y + size.y > visible.Max.y && lineTop - size.y >= visible.Min.y) {
+		y = lineTop - size.y;
+	}
+
+	x = std::max(std::min(x, visible.Max.x - size.x), visible.Min.x);
+	y = std::max(std::min(y, visible.Max.y - size.y), visible.Min.y);
+
+	ImGui::SetNextWindowPos(ImVec2(x, y));
+	ImGui::SetNextWindowSize(size);
 
 	const ImGuiWindowFlags flags =
 		ImGuiWindowFlags_NoFocusOnAppearing |
