@@ -1895,7 +1895,7 @@ void TextEditor::shrinkSelections() {
 			const auto endCodePoint = document.getCodePoint(document.getLeft(end));
 
 			if (CodePoint::isBracketOpener(startCodePoint) && endCodePoint == CodePoint::toPairCloser(startCodePoint)) {
-				cursor.update(document.getRight(start),document.getLeft(end));
+				cursor.update(document.getRight(start), document.getLeft(end));
 
 			} else {
 				const auto bracket = bracketeer.getInnerBrackets(start, end);
@@ -2588,7 +2588,7 @@ void TextEditor::moveLeft(bool select, bool fast) {
 			cursor.resetToStart();
 
 		} else {
-			cursor.update(document.getLeft(cursor.getInteractiveEnd(), fast), select);
+			cursor.update(getVisibleLeft(cursor.getInteractiveEnd(), fast), select);
 		}
 	}
 
@@ -2607,7 +2607,7 @@ void TextEditor::moveRight(bool select, bool fast) {
 			cursor.resetToEnd();
 
 		} else {
-			cursor.update(document.getRight(cursor.getInteractiveEnd(), fast), select);
+			cursor.update(getVisibleRight(cursor.getInteractiveEnd(), fast), select);
 		}
 	}
 
@@ -2625,6 +2625,158 @@ void TextEditor::moveTo(DocPos pos, bool select) {
 	cursors.updateCurrentCursor(pos, select);
 	makeCursorVisible();
 	navigatingVertically = false;
+}
+
+
+//
+//	TextEditor::getVisibleLeft
+//
+
+TextEditor::DocPos TextEditor::getVisibleLeft(DocPos from, bool fast) const {
+	if (fast) {
+		// move to the end of the previous line if we're at the start of a line
+		if (from.index == 0) {
+			from = getVisibleLeft(from);
+		}
+
+		// now skip all whitespaces
+		from = document.findPreviousNonWhiteSpace(from);
+
+		// find the start of the current word
+		const auto& line = document[from.line];
+		const auto lineSize = line.size();
+
+		if (from.index == 0 || lineSize == 0) {
+			return from;
+
+		} else {
+			auto index = from.index;
+			const auto firstCharacter = line[index - 1].codepoint;
+
+			if (CodePoint::isWhiteSpace(firstCharacter)) {
+				while (index > 0 && CodePoint::isWhiteSpace(line[index - 1].codepoint)) {
+					index--;
+				}
+
+			} else if (document.isWord(firstCharacter)) {
+				while (index > 0 && document.isWord(line[index - 1].codepoint)) {
+					index--;
+				}
+
+			} else {
+				while (index > 0 && !document.isWord(line[index - 1].codepoint) && !CodePoint::isWhiteSpace(line[index - 1].codepoint)) {
+					index--;
+				}
+			}
+
+			return DocPos(from.line, index);
+		}
+
+	} else {
+		// calculate position of previous glyph (could be on previous line)
+		if (from.index == 0) {
+			return getLeftBeforeHiddenLines(from);
+
+		} else {
+			return DocPos(from.line, from.index - 1);
+		}
+	}
+}
+
+
+//
+//	TextEditor::getVisibleRight
+//
+
+TextEditor::DocPos TextEditor::getVisibleRight(DocPos from, bool fast) const {
+	if (fast) {
+		// move to the start of the next line if we're at the end of a line
+		if (from.index == document.getLineSize(from.line)) {
+			from = getVisibleRight(from);
+		}
+
+		// now skip all whitespaces
+		from = document.findNextNonWhiteSpace(from);
+
+		// find the end of the current word
+		const auto& line = document[from.line];
+		const auto size = line.size();
+		auto index = from.index;
+
+		if (index >= size) {
+			return from;
+
+		} else {
+			const auto firstCharacter = line[index].codepoint;
+
+			if (CodePoint::isWhiteSpace(firstCharacter)) {
+				while (index < size && CodePoint::isWhiteSpace(line[index].codepoint)) {
+					index++;
+				}
+
+			} else if (document.isWord(firstCharacter)) {
+				while (index < size && document.isWord(line[index].codepoint)) {
+					index++;
+				}
+
+			} else {
+				while (index < size && !document.isWord(line[index].codepoint) && !CodePoint::isWhiteSpace(line[index].codepoint)) {
+					index++;
+				}
+			}
+		}
+
+		return DocPos(from.line, index);
+
+	} else {
+		// calculate pos of next glyph (could be on next line)
+		if (from.index == document.getLineSize(from.line)) {
+			return getRightAfterHiddenLines(from);
+
+		} else {
+			return DocPos(from.line, from.index + 1);
+		}
+	}
+}
+
+
+//
+//	TextEditor::getLeftBeforeHiddenLines
+//
+
+TextEditor::DocPos TextEditor::getLeftBeforeHiddenLines(DocPos pos) const {
+	if (pos.line == 0) {
+		return pos;
+
+	} else {
+		auto line = pos.line - 1;
+
+		while (line > 0 && document[line].foldingState == FoldingState::hidden) {
+			line--;
+		}
+
+		return DocPos(line, document.getLineSize(line));
+	}
+}
+
+
+//
+//	TextEditor::getRightAfterHiddenLines
+//
+
+TextEditor::DocPos TextEditor::getRightAfterHiddenLines(DocPos pos) const {
+	if (pos.line == document.size() - 1) {
+		return pos;
+
+	} else {
+		auto line = pos.line + 1;
+
+		while (line < document.size() - 1 && document[line].foldingState == FoldingState::hidden) {
+			line++;
+		}
+
+		return DocPos(line, 0);
+	}
 }
 
 
@@ -2736,6 +2888,10 @@ void TextEditor::handleBackspace(bool wordMode) {
 		deleteText(transaction, start, end);
 		cursor->update(start, false);
 		cursors.adjustForDelete(cursor, start, end);
+
+		if (config.lineFolding) {
+			lineFold.unfoldAroundLine(document, start.line);
+		}
 	}
 
 	endTransaction(transaction);
@@ -2756,6 +2912,10 @@ void TextEditor::handleDelete(bool wordMode) {
 		deleteText(transaction, start, end);
 		cursor->update(start, false);
 		cursors.adjustForDelete(cursor, start, end);
+
+		if (config.lineFolding) {
+			lineFold.unfoldAroundLine(document, start.line);
+		}
 	}
 
 	endTransaction(transaction);
@@ -2864,7 +3024,7 @@ void TextEditor::indentLines() {
 
 		// process all lines in this cursor
 		for (auto line = cursorStart.line; line <= cursorEnd.line; line++) {
-			if ((!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document[line].size()) {
+			if ((!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document.getLineSize(line)) {
 				const auto insertStart = DocPos(line, 0);
 				const auto insertEnd = insertText(transaction, insertStart, "\t");
 				cursors.adjustForInsert(cursor, insertStart, insertEnd, true);
@@ -2889,12 +3049,12 @@ void TextEditor::deindentLines() {
 		const auto cursorEnd = cursor->getSelectionEnd();
 
 		for (auto line = cursorStart.line; line <= cursorEnd.line; line++) {
-			if ((!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document[line].size()) {
+			if ((!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document.getLineSize(line)) {
 				// determine how many whitespaces are available at the start with a max of tabSize columns
 				size_t column = 0;
 				size_t index = 0;
 
-				while (column < config.tabSize && index < document[line].size() && std::isblank(document[line][index].codepoint)) {
+				while (column < config.tabSize && index < document.getLineSize(line) && std::isblank(document[line][index].codepoint)) {
 					column += document[line][index].columns;
 					index++;
 				}
@@ -2998,16 +3158,16 @@ void TextEditor::toggleComments() {
 
 		// process all lines in this cursor
 		for (auto line = cursorStart.line; line <= cursorEnd.line; line++) {
-			if ((!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document[line].size()) {
+			if ((!cursor->hasSelection() || DocPos(line, 0) != cursorEnd) && document.getLineSize(line)) {
 				// see if line starts with a comment (after possible leading whitespaces)
 				size_t start = 0;
 				size_t i = 0;
 
-				while (start < document[line].size() && CodePoint::isWhiteSpace(document[line][start].codepoint)) {
+				while (start < document.getLineSize(line) && CodePoint::isWhiteSpace(document[line][start].codepoint)) {
 					start++;
 				}
 
-				while (start + i < document[line].size() && i < comment.size() && document[line][start + i].codepoint == static_cast<ImWchar>(comment[i])) {
+				while (start + i < document.getLineSize(line) && i < comment.size() && document[line][start + i].codepoint == static_cast<ImWchar>(comment[i])) {
 					i++;
 				}
 
@@ -3015,7 +3175,7 @@ void TextEditor::toggleComments() {
 					const auto deleteStart = DocPos(line, start);
 					auto endOfComment = start + i;
 
-					if (endOfComment < document[line].size() - 1 && document[line][endOfComment].codepoint == ' ') {
+					if (endOfComment < document.getLineSize(line) - 1 && document[line][endOfComment].codepoint == ' ') {
 						endOfComment++;
 					}
 
@@ -3050,7 +3210,7 @@ void TextEditor::filterSelections(std::function<std::string(std::string_view)> f
 
 		// process all lines in this cursor
 		for (auto line = start.line; line <= end.line; line++) {
-			if (DocPos(line, 0) != end && document[line].size()) {
+			if (DocPos(line, 0) != end && document.getLineSize(line)) {
 				// get original text and run it through filter
 				const auto before = document.getSectionText(start, end);
 				const std::string after = filter(before);
@@ -3729,7 +3889,7 @@ void TextEditor::Cursor::ensureNotHidden(const Document& document) {
 		}
 
 		start.line = line;
-		start.index = document[line].size();
+		start.index = document.getLineSize(line);
 		updated = true;
 	}
 
@@ -3741,7 +3901,7 @@ void TextEditor::Cursor::ensureNotHidden(const Document& document) {
 		}
 
 		end.line = line;
-		end.index = document[line].size();
+		end.index = document.getLineSize(line);
 		updated = true;
 	}
 }
@@ -4131,7 +4291,7 @@ std::vector<ImWchar> TextEditor::Document::getLineCodePoints(size_t lineNo) cons
 //
 
 ImWchar TextEditor::Document::getCodePoint(DocPos location) const {
-	if (location.index < at(location.line).size()) {
+	if (location.index < getLineSize(location.line)) {
 		return at(location.line)[location.index].codepoint;
 
 	} else {
@@ -4152,8 +4312,8 @@ void TextEditor::Document::iterateGlyphs(DocPos start, DocPos end, std::function
 		}
 
 	} else {
-		// process remainder of fist line
-		auto last = at(start.line).size();
+		// process remainder of first line
+		auto last = getLineSize(start.line);
 
 		for (size_t i = start.index; i < last; i++) {
 			callback(at(start.line)[i]);
@@ -4161,7 +4321,7 @@ void TextEditor::Document::iterateGlyphs(DocPos start, DocPos end, std::function
 
 		// process all full lines
 		for (auto line = start.line + 1; line < end.line; line++) {
-			last = at(line).size();
+			last = getLineSize(line);
 
 			for (size_t i = 0; i < last; i++) {
 				callback(at(line)[i]);
@@ -4198,7 +4358,7 @@ std::vector<TextEditor::Color> TextEditor::Document::getLineColors(size_t lineNo
 //
 
 TextEditor::Color TextEditor::Document::getColor(DocPos location)  const {
-	if (location.index < at(location.line).size()) {
+	if (location.index < getLineSize(location.line)) {
 		return at(location.line)[location.index].color;
 
 	} else {
@@ -4219,7 +4379,7 @@ TextEditor::DocPos TextEditor::Document::getLeft(DocPos from, bool fast) const {
 		}
 
 		// now skip all whitespaces
-		from = findPreviousNonWhiteSpace(from, false);
+		from = findPreviousNonWhiteSpace(from);
 
 		// find the start of the current word
 		const auto& line = at(from.line);
@@ -4254,7 +4414,12 @@ TextEditor::DocPos TextEditor::Document::getLeft(DocPos from, bool fast) const {
 	} else {
 		// calculate position of previous glyph (could be on previous line)
 		if (from.index == 0) {
-			return getLeftBeforeHiddenLines(from);
+			if (from.line == 0) {
+				return from;
+
+			} else {
+				return DocPos(from.line - 1, getLineSize(from.line - 1));
+			}
 
 		} else {
 			return DocPos(from.line, from.index - 1);
@@ -4270,12 +4435,12 @@ TextEditor::DocPos TextEditor::Document::getLeft(DocPos from, bool fast) const {
 TextEditor::DocPos TextEditor::Document::getRight(DocPos from, bool fast) const {
 	if (fast) {
 		// move to the start of the next line if we're at the end of a line
-		if (from.index == at(from.line).size()) {
+		if (from.index == getLineSize(from.line)) {
 			from = getRight(from);
 		}
 
 		// now skip all whitespaces
-		from = findNextNonWhiteSpace(from, false);
+		from = findNextNonWhiteSpace(from);
 
 		// find the end of the current word
 		const auto& line = at(from.line);
@@ -4308,51 +4473,19 @@ TextEditor::DocPos TextEditor::Document::getRight(DocPos from, bool fast) const 
 		return DocPos(from.line, index);
 
 	} else {
-		// calculate pos of next glyph (could be on next line)
-		if (from.index == at(from.line).size()) {
-			return getRightAfterHiddenLines(from);
+		// calculate position of next glyph (could be on next line)
+		if (from.index == getLineSize(from.line)) {
+			if (from.line == size() - 1) {
+				return from;
+
+			} else {
+				return DocPos(from.line + 1, 0);
+			}
 
 		} else {
 			return DocPos(from.line, from.index + 1);
 		}
 	}
-}
-
-
-//
-//	TextEditor::Document::getTop
-//
-
-TextEditor::DocPos TextEditor::Document::getTop() const {
-	return DocPos(0, 0);
-}
-
-
-//
-//	TextEditor::Document::getBottom
-//
-
-TextEditor::DocPos TextEditor::Document::getBottom() const {
-	const auto lastLine = size() - 1;
-	return DocPos(lastLine, at(lastLine).size());
-}
-
-
-//
-//	TextEditor::Document::getStartOfLine
-//
-
-TextEditor::DocPos TextEditor::Document::getStartOfLine(DocPos from) const {
-	return DocPos(from.line, 0);
-}
-
-
-//
-//	TextEditor::Document::getEndOfLine
-//
-
-TextEditor::DocPos TextEditor::Document::getEndOfLine(DocPos from) const {
-	return DocPos(from.line, at(from.line).size());
 }
 
 
@@ -4426,7 +4559,7 @@ bool TextEditor::Document::findText(DocPos from, const std::string_view& text, b
 	do {
 		auto line = searchLine;
 		auto index = searchIndex;
-		auto lineSize = at(line).size();
+		auto lineSize = getLineSize(line);
 		bool done = false;
 		size_t j = 0;
 
@@ -4439,7 +4572,7 @@ bool TextEditor::Document::findText(DocPos from, const std::string_view& text, b
 					} else {
 						line++;
 						index = 0;
-						lineSize = at(line).size();
+						lineSize = getLineSize(line);
 						j++;
 					}
 
@@ -4478,7 +4611,7 @@ bool TextEditor::Document::findText(DocPos from, const std::string_view& text, b
 			}
 		}
 
-		if (searchIndex == at(searchLine).size()) {
+		if (searchIndex == getLineSize(searchLine)) {
 			searchLine = (searchLine == size() - 1) ? 0 : searchLine + 1;
 			searchIndex = 0;
 
@@ -4757,7 +4890,7 @@ std::string TextEditor::Document::getQualifiedIdentifier(DocPos pos) const {
 //	TextEditor::Document::findPreviousNonWhiteSpace
 //
 
-TextEditor::DocPos TextEditor::Document::findPreviousNonWhiteSpace(DocPos from, bool includeEndOfLine) const {
+TextEditor::DocPos TextEditor::Document::findPreviousNonWhiteSpace(DocPos from) const {
 	bool done = false;
 
 	while (!done) {
@@ -4775,13 +4908,8 @@ TextEditor::DocPos TextEditor::Document::findPreviousNonWhiteSpace(DocPos from, 
 		}
 
 		if (!done) {
-			if (from.line == 0 || !includeEndOfLine) {
-				from.index = 0;
-				done = true;
-
-			} else {
-				from = getLeftBeforeHiddenLines(from);
-			}
+			from.index = 0;
+			done = true;
 		}
 	}
 
@@ -4793,7 +4921,7 @@ TextEditor::DocPos TextEditor::Document::findPreviousNonWhiteSpace(DocPos from, 
 //	TextEditor::Document::findNextNonWhiteSpace
 //
 
-TextEditor::DocPos TextEditor::Document::findNextNonWhiteSpace(DocPos from, bool includeEndOfLine) const {
+TextEditor::DocPos TextEditor::Document::findNextNonWhiteSpace(DocPos from) const {
 	bool done = false;
 
 	while (!done) {
@@ -4811,13 +4939,8 @@ TextEditor::DocPos TextEditor::Document::findNextNonWhiteSpace(DocPos from, bool
 		}
 
 		if (!done) {
-			if (from.line == size() || !includeEndOfLine) {
-				from.index = line.size();
-				done = true;
-
-			} else {
-				from = getRightAfterHiddenLines(from);
-			}
+			from.index = line.size();
+			done = true;
 		}
 	}
 
@@ -4833,51 +4956,11 @@ TextEditor::DocPos TextEditor::Document::normalizePos(DocPos pos) const {
 	if (pos.line >= size()) {
 		return getBottom();
 
-	} else if (pos.index > at(pos.line).size()) {
+	} else if (pos.index > getLineSize(pos.line)) {
 		return getEndOfLine(pos);
 
 	} else {
 		return pos;
-	}
-}
-
-
-//
-//	TextEditor::Document::getLeftBeforeHiddenLines
-//
-
-TextEditor::DocPos TextEditor::Document::getLeftBeforeHiddenLines(DocPos pos) const {
-	if (pos.line == 0) {
-		return pos;
-
-	} else {
-		auto line = pos.line - 1;
-
-		while (line > 0 && at(line).foldingState == FoldingState::hidden) {
-			line--;
-		}
-
-		return DocPos(line, at(line).size());
-	}
-}
-
-
-//
-//	TextEditor::Document::getRightAfterHiddenLines
-//
-
-TextEditor::DocPos TextEditor::Document::getRightAfterHiddenLines(DocPos pos) const {
-	if (pos.line == size() - 1) {
-		return pos;
-
-	} else {
-		auto line = pos.line + 1;
-
-		while (line < size() - 1 && at(line).foldingState == FoldingState::hidden) {
-			line++;
-		}
-
-		return DocPos(line, 0);
 	}
 }
 
@@ -5653,7 +5736,7 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 
 		// and reset glyph colors
 		for (size_t line = 0; line < document.size(); line++) {
-			for (size_t index = 0; index < document[line].size(); index++) {
+			for (size_t index = 0; index < document.getLineSize(line); index++) {
 				auto& glyph = document[line][index];
 
 				if (glyph.color == Color::matchingBracketLevel1 ||
@@ -5684,7 +5767,7 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 
 		// process all the glyphs
 		for (size_t line = 0; line < document.size(); line++) {
-			for (size_t index = 0; index < document[line].size(); index++) {
+			for (size_t index = 0; index < document.getLineSize(line); index++) {
 				auto& glyph = document[line][index];
 
 				// handle a "bracket opener" that is not in a comment, string or preprocessor statement
@@ -5826,7 +5909,7 @@ void TextEditor::CodeBlocks::update(const Config& config, const Document& docume
 	lineFolding = config.lineFolding;
 	language = config.language;
 
-	// see if block data is required
+	// see if codeblock data is required
 	auto required = language && (showCodeBlockLines || lineFolding);
 
 	if (configChanged && !required) {
@@ -5870,13 +5953,13 @@ void TextEditor::CodeBlocks::update(const Config& config, const Document& docume
 
 void TextEditor::CodeBlocks::processIndentBasedBlocks(const Document& document) {
 	for (size_t i = 0; i < document.size(); i++) {
-		if (document[i].size()) {
+		if (document.getLineSize(i)) {
 			const auto currentIndent = document[i].indent;
 			auto endLine = i;
 			auto done = false;
 
 			for (size_t j = i + 1; j < document.size() && !done; j++) {
-				if (document[j].size()) {
+				if (document.getLineSize(j)) {
 					const auto nextIndent = document[j].indent;
 
 					if (nextIndent > currentIndent) {
@@ -5889,7 +5972,7 @@ void TextEditor::CodeBlocks::processIndentBasedBlocks(const Document& document) 
 			}
 
 			if (endLine > i) {
-				auto start = document.findNextNonWhiteSpace(DocPos(i, 0), false);
+				auto start = document.findNextNonWhiteSpace(DocPos(i, 0));
 				auto end = document.getEndOfLine(DocPos(endLine, 0));
 				emplace_back(static_cast<uint8_t>(0), start, end, static_cast<size_t>(0));
 			}
@@ -5927,7 +6010,7 @@ void TextEditor::CodeBlocks::processKeywordBasedBlocks(const Document& document)
 
 	// process all the glyphs
 	for (size_t line = 0; line < document.size(); line++) {
-		for (size_t index = 0; index < document[line].size(); index++) {
+		for (size_t index = 0; index < document.getLineSize(line); index++) {
 			auto& glyph = document[line][index];
 
 			// process block markers
@@ -5976,7 +6059,7 @@ void TextEditor::CodeBlocks::processPreprocessorBlocks(const Document& document)
 
 	// process all the glyphs
 	for (size_t line = 0; line < document.size(); line++) {
-		for (size_t index = 0; index < document[line].size(); index++) {
+		for (size_t index = 0; index < document.getLineSize(line); index++) {
 			auto& glyph = document[line][index];
 
 			// process block markers
@@ -8877,18 +8960,25 @@ bool TextEditor::LineFold::update(const Config& config, Document& document, cons
 //
 
 void TextEditor::LineFold::foldAroundLine(Document& document, size_t line) {
-	auto lineToFold = invalidLine;
+	auto start = invalidLine;
+	auto end = invalidLine;
 
 	for (const auto& fold : *this) {
 		if (line > fold.start && line <= fold.end) {
 			if (document[fold.start].foldingState == FoldingState::foldable) {
-				lineToFold = fold.start;
+				start = fold.start;
+				end = fold.start;
 			}
 		}
 	}
 
-	if (lineToFold != invalidLine) {
-		document[line].foldingState = FoldingState::folded;
+	if (start != invalidLine) {
+		document[start].foldingState = FoldingState::folded;
+
+		for (size_t i = start + 1; i <= end; i++) {
+			document[i].foldingState = FoldingState::hidden;
+		}
+
 		forceUpdate = true;
 	}
 }
@@ -8903,6 +8993,11 @@ void TextEditor::LineFold::unfoldAroundLine(Document& document, size_t line) {
 		if (line > fold.start && line <= fold.end) {
 			if (document[fold.start].foldingState == FoldingState::folded) {
 				document[fold.start].foldingState = FoldingState::foldable;
+
+				for (size_t i = fold.start + 1; i <= fold.end; i++) {
+					document[i].foldingState = FoldingState::visible;
+				}
+
 				forceUpdate = true;
 			}
 		}
@@ -9810,15 +9905,14 @@ bool TextEditor::AutoComplete::render(Document& document, Cursors& cursors, Type
 
 	const auto visibleSuggestions = (suggestions == 0) ? 1 : std::min(static_cast<size_t>(10), suggestions);
 	const auto& style = ImGui::GetStyle();
+
 	const ImVec2 size(
 		configuration.suggestionWidth * glyphSize.x,
 		ImGui::GetFrameHeightWithSpacing() * visibleSuggestions + style.WindowPadding.y * 2.0f);
 
-	// we keep the popup inside the editor's visible area by shifting it above
-	// and/or left of the the cursor if it doesn't fit below and/or
-	// right. Otherwise if imgui is built with multiviewport support the popup
-	// will leave its parent viewport to become a platform window, which steals
-	// focus from the editor on some window managers.
+	// keep the popup inside the editor's visible area by shifting it above and/or left of the cursor if it doesn't fit
+	// if Dear ImGui is on docking branch, the popup will leave its parent viewport to become a platform window
+	// this steals focus from the editor on some window managers
 	const auto visible = ImGui::GetCurrentWindow()->InnerRect;
 	const auto lineTop = ImGui::GetCursorScreenPos().y + pos.row * glyphSize.y;
 	auto x = ImGui::GetCursorScreenPos().x + textOffset + pos.column * glyphSize.x;
@@ -9974,7 +10068,7 @@ TextEditor::DocPos TextEditor::AutoComplete::getReplacementEnd(const Document& d
 	// use the replacement end (which could have been changed by the callback) if it is valid
 	const auto end = state.replacementEnd;
 
-	if (end.line == currentLocation.line && end.index >= currentLocation.index && end.index <= document[end.line].size()) {
+	if (end.line == currentLocation.line && end.index >= currentLocation.index && end.index <= document.getLineSize(end.line)) {
 		return end;
 
 	} else {

@@ -816,7 +816,7 @@ public:
 		// maintained by the Colorizer and the Bracketeer overlays
 		Color color = Color::text;
 
-		// maintained by BlockMeister overlay
+		// maintained by CodeBlocks overlay
 		uint8_t blockMarker = 0;
 
 		// maintained by the TypeSetter overlay
@@ -1583,7 +1583,7 @@ protected:
 		// get part of document text (returned strings are UTF-8 encoded)
 		std::string getSectionText(DocPos start, DocPos end) const;
 		inline std::string getSectionText(DocSelection selection) const { return getSectionText(selection.start, selection.end); }
-		inline std::string getLineText(size_t line) const { return getSectionText(DocPos(line, 0), DocPos(line, at(line).size())); }
+		inline std::string getLineText(size_t line) const { return getSectionText(DocPos(line, 0), DocPos(line, getLineSize(line))); }
 		std::vector<ImWchar> getLineCodePoints(size_t line) const;
 		ImWchar getCodePoint(DocPos location) const;
 
@@ -1591,6 +1591,7 @@ protected:
 		void iterateGlyphs(DocPos start, DocPos end, std::function<void(Glyph& glyph)> callback);
 
 		// get line or color state
+		inline size_t getLineSize(size_t line) const { return at(line).size(); }
 		inline LineState getLineState(size_t line) const { return at(line).state; }
 		std::vector<Color> getLineColors(size_t line) const;
 		Color getColor(DocPos location) const;
@@ -1601,10 +1602,10 @@ protected:
 		// coordinate operations in context of document
 		DocPos getLeft(DocPos from, bool fast=false) const;
 		DocPos getRight(DocPos from, bool fast=false) const;
-		DocPos getTop() const;
-		DocPos getBottom() const;
-		DocPos getStartOfLine(DocPos from) const;
-		DocPos getEndOfLine(DocPos from) const;
+		inline DocPos getTop() const { return DocPos(0, 0); }
+		inline DocPos getBottom() const { return DocPos(size() - 1, getLineSize(size() - 1)); }
+		inline DocPos getStartOfLine(DocPos from) const { return DocPos(from.line, 0); }
+		inline DocPos getEndOfLine(DocPos from) const { return DocPos(from.line, getLineSize(from.line)); }
 		inline DocPos getNextLine(DocPos from) const { return getRight(getEndOfLine(from)); }
 
 		// search in document
@@ -1646,13 +1647,11 @@ protected:
 		inline bool isStartOfLine(DocPos from) const { return from.index == 0; }
 		inline bool isEndOfLine(DocPos from) const { return from.index == at(from.line).size(); }
 		inline bool isLastLine(size_t line) const { return line == size() - 1; }
-		DocPos findPreviousNonWhiteSpace(DocPos from, bool includeEndOfLine=true) const;
-		DocPos findNextNonWhiteSpace(DocPos from, bool includeEndOfLine=true) const;
+		DocPos findPreviousNonWhiteSpace(DocPos from) const;
+		DocPos findNextNonWhiteSpace(DocPos from) const;
 		inline bool isValidPos(DocPos pos) const { return pos.line < size() && pos.index <= at(pos.line).size(); }
 		DocPos normalizePos(DocPos pos) const;
 		inline size_t normalizeLine(size_t line) const { return line >= size() ? size() - 1 : line; }
-		DocPos getLeftBeforeHiddenLines(DocPos pos) const;
-		DocPos getRightAfterHiddenLines(DocPos pos) const;
 
 	private:
 		bool updated = false;
@@ -2347,6 +2346,12 @@ protected:
 	inline void moveToStartOfLine(bool select) { moveTo(document.getStartOfLine(cursors.getCurrent().getInteractiveEnd()), select); }
 	inline void moveToEndOfLine(bool select) { moveTo(document.getEndOfLine(cursors.getCurrent().getInteractiveEnd()), select); }
 	void moveTo(DocPos pos, bool select);
+
+	// helper functions
+	DocPos getVisibleLeft(DocPos from, bool fast=false) const;
+	DocPos getVisibleRight(DocPos from, bool fast=false) const;
+	DocPos getLeftBeforeHiddenLines(DocPos pos) const;
+	DocPos getRightAfterHiddenLines(DocPos pos) const;
 
 	// add/delete characters
 	void handleCharacter(ImWchar codepoint);
