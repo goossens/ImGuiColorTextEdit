@@ -1203,7 +1203,7 @@ bool TextEditor::updateState() {
 	if (typeSetter.update(config, document, lineFold)) {
 		// see if we can scroll to preserve the first visible line
 		// but we don't overrule outstanding requests
-		if (scrollToLineNumber == invalidLine && scrollToDocPos.line == invalidLine) {
+		if (scrollToLineNumber == invalidIndex && scrollToDocPos.line == invalidIndex) {
 			scrollToLine(previousFirstLine, Scroll::alignTop, firstVisibleLineFraction);
 		}
 	}
@@ -2177,7 +2177,7 @@ void TextEditor::setCursor(DocPos pos) {
 //
 
 void TextEditor::scrollToLine(size_t line, Scroll alignment, float fraction) {
-	scrollToDocPos = DocPos(invalidLine, 0);
+	scrollToDocPos = DocPos(invalidIndex, 0);
 	scrollToLineNumber = normalizeLine(line);
 	scrollToAlignment = alignment;
 	scrollToFraction = fraction;
@@ -2202,7 +2202,7 @@ void TextEditor::handlePossibleScrolling() {
 	// this is why the document positions are normalized again here
 
 	// do we need to make a certain position visible
-	if (scrollToDocPos.line != invalidLine) {
+	if (scrollToDocPos.line != invalidIndex) {
 		if (lastVisibleRow == 0 && lastVisibleColumn == 0) {
 			// this is a hack to handle a chicken and egg issue when the user called SetCursor before the first frame
 			lastVisibleRow = std::min(static_cast<size_t>(std::ceil(textSize.y / glyphSize.y)), typeSetter.getRowCount() - 1);
@@ -2225,11 +2225,11 @@ void TextEditor::handlePossibleScrolling() {
 			scrollX = std::max(0.0f, (pos.column + 2.0f) * glyphSize.x - textSize.x);
 		}
 
-		scrollToDocPos.line = invalidLine;
+		scrollToDocPos.line = invalidIndex;
 	}
 
 	// scroll to specified line (if required)
-	if (scrollToLineNumber != invalidLine) {
+	if (scrollToLineNumber != invalidIndex) {
 		const auto row = static_cast<float>(docPos2VisPos(DocPos(normalizeLine(scrollToLineNumber), 0)).row);
 		const auto visibleRows = textSize.y / glyphSize.y;
 		scrollX = 0.0f;
@@ -2248,7 +2248,7 @@ void TextEditor::handlePossibleScrolling() {
 				break;
 		}
 
-		scrollToLineNumber = invalidLine;
+		scrollToLineNumber = invalidIndex;
 	}
 
 	// set scroll (if required)
@@ -2294,7 +2294,7 @@ void TextEditor::handlePossibleScrolling() {
 
 void TextEditor::makeCursorVisible() {
 	scrollToDocPos = cursors.getCurrent().getInteractiveEnd();
-	scrollToLineNumber = invalidLine;
+	scrollToLineNumber = invalidIndex;
 
 	if (config.lineFolding) {
 		lineFold.unfoldAroundLine(document, scrollToDocPos.line);
@@ -2310,8 +2310,8 @@ void TextEditor::makeCursorVisible() {
 
 void TextEditor::resetScrolling() {
 	// reset state related parameters
-	scrollToDocPos = DocPos(invalidLine, 0);
-	scrollToLineNumber = invalidLine;
+	scrollToDocPos = DocPos(invalidIndex, 0);
+	scrollToLineNumber = invalidIndex;
 	firstVisibleRow = 0;
 	lastVisibleRow = 0;
 	firstVisibleColumn = 0;
@@ -5764,24 +5764,27 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 		clear();
 		std::vector<size_t> levels;
 		size_t level = 0;
+		size_t previousPair = invalidIndex;
 
 		// process all the glyphs
 		for (size_t line = 0; line < document.size(); line++) {
 			for (size_t index = 0; index < document.getLineSize(line); index++) {
 				auto& glyph = document[line][index];
 
-				// handle a "bracket opener" that is not in a comment, string or preprocessor statement
+				// handle a "bracket opener" that is not in a comment or string
 				if (isBracketCandidate(glyph) && CodePoint::isBracketOpener(glyph.codepoint)) {
 					// start a new level
 					levels.emplace_back(size());
-					emplace_back(glyph.codepoint, DocPos(line, index), static_cast<ImWchar>(0), DocPos(0, 0), level);
+					emplace_back(glyph.codepoint, DocPos(line, index), static_cast<ImWchar>(0), DocPos(0, 0), level, previousPair);
+					previousPair = invalidIndex;
 					glyph.color = bracketColors[level % 3];
 					level++;
 
-				// handle a "bracket closer" that is not in a comment, string or preprocessor statement
+				// handle a "bracket closer" that is not in a comment or string
 				} else if (isBracketCandidate(glyph) && CodePoint::isBracketCloser(glyph.codepoint)) {
 					if (levels.size()) {
-						auto& lastBracket = at(levels.back());
+						auto pairIndex = levels.back();
+						auto& lastBracket = at(pairIndex);
 						levels.pop_back();
 						level--;
 
@@ -5790,6 +5793,7 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 							glyph.color = bracketColors[level % 3];
 							lastBracket.endChar = glyph.codepoint;
 							lastBracket.end = DocPos(line, index);
+							previousPair = pairIndex;
 
 						} else {
 							// no matching bracket, mark brackets as errors
@@ -8960,8 +8964,8 @@ bool TextEditor::LineFold::update(const Config& config, Document& document, cons
 //
 
 void TextEditor::LineFold::foldAroundLine(Document& document, size_t line) {
-	auto start = invalidLine;
-	auto end = invalidLine;
+	auto start = invalidIndex;
+	auto end = invalidIndex;
 
 	for (const auto& fold : *this) {
 		if (line > fold.start && line <= fold.end) {
@@ -8972,7 +8976,7 @@ void TextEditor::LineFold::foldAroundLine(Document& document, size_t line) {
 		}
 	}
 
-	if (start != invalidLine) {
+	if (start != invalidIndex) {
 		document[start].foldingState = FoldingState::folded;
 
 		for (size_t i = start + 1; i <= end; i++) {
@@ -9064,6 +9068,25 @@ void TextEditor::LineFold::processBrackets(const Document& document, const Brack
 	for (auto& bracketPair : bracketeer) {
 		// ignore brackets that are on the same line
 		if (bracketPair.start.line != bracketPair.end.line) {
+			// see if bracket start is at start of line
+			auto start = bracketPair.start;
+
+			// see if we can find start of fold for non-K&R styled code
+			if (findNext(document, document.getStartOfLine(start)) == start) {
+				auto pos = findPrevious(document, start);
+
+				if (document.getCodePoint(pos) == ')' && bracketPair.previousPair != invalidIndex) {
+					auto& previousPair = bracketeer[bracketPair.previousPair];
+
+					if (previousPair.endChar == ')') {
+						start = previousPair.end;
+					}
+
+				} else if (document.getColor(pos) == Color::keyword) {
+					start = pos;
+				}
+			}
+
 			// see if bracket end is at end of line
 			auto end = bracketPair.end;
 			const auto& line = document[end.line];
@@ -9081,7 +9104,7 @@ void TextEditor::LineFold::processBrackets(const Document& document, const Brack
 				end.line--;
 			}
 
-			emplace_back(bracketPair.start.line, end.line);
+			emplace_back(start.line, end.line);
 		}
 	}
 }
@@ -9197,6 +9220,82 @@ void TextEditor::LineFold::processSections(const Document& document) {
 			emplace_back(lines[i], lines[i + 1] - 1);
 		}
 	}
+}
+
+
+//
+//	TextEditor::LineFold::findPrevious
+//
+
+TextEditor::DocPos TextEditor::LineFold::findPrevious(const Document& document, DocPos from) const {
+	bool done = false;
+
+	while (!done) {
+		const auto& line = document[from.line];
+		auto index = from.index;
+
+		while (!done && index > 0) {
+			auto color = line[index - 1].color;
+
+			if (color == Color::whitespace || color ==  Color::comment) {
+				index--;
+
+			} else {
+				from.index = index - 1;
+				done = true;
+			}
+		}
+
+		if (!done) {
+			if (from.line == 0) {
+				from.index = 0;
+				done = true;
+
+			} else {
+				from = document.getLeft(from);
+			}
+		}
+	}
+
+	return from;
+}
+
+
+//
+//	TextEditor::LineFold::findNext
+//
+
+TextEditor::DocPos TextEditor::LineFold::findNext(const Document& document, DocPos from) const {
+	bool done = false;
+
+	while (!done) {
+		const auto& line = document[from.line];
+		auto index = from.index;
+
+		while (!done && index < line.size()) {
+			auto color = line[index].color;
+
+			if (color == Color::whitespace || color ==  Color::comment) {
+				index++;
+
+			} else {
+				from.index = index;
+				done = true;
+			}
+		}
+
+		if (!done) {
+			if (from.line == size()) {
+				from.index = line.size();
+				done = true;
+
+			} else {
+				from = document.getRight(from);
+			}
+		}
+	}
+
+	return from;
 }
 
 

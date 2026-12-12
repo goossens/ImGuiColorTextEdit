@@ -1897,14 +1897,15 @@ protected:
 
 	// overlay to manage details about bracketed text
 	struct BracketPair {
-		BracketPair(ImWchar startChar, DocPos start, ImWchar endChar, DocPos end, size_t level) :
-			startChar(startChar), start(start), endChar(endChar), end(end), level(level) {}
+		BracketPair(ImWchar startChar, DocPos start, ImWchar endChar, DocPos end, size_t level, size_t previousPair) :
+			startChar(startChar), start(start), endChar(endChar), end(end), level(level), previousPair(previousPair) {}
 
 		ImWchar startChar;
 		DocPos start;
 		ImWchar endChar;
 		DocPos end;
 		size_t level;
+		size_t previousPair;
 
 		inline bool isAfter(DocPos location) const { return start > location; }
 		inline bool isAround(DocPos location) const { return start < location && end >= location; }
@@ -2027,6 +2028,9 @@ protected:
 		void processCodeBlocks(const Document& document, const CodeBlocks& codeBlocks);
 		void processComments(const Document& document);
 		void processSections(const Document& document);
+
+		DocPos findPrevious(const Document& document, DocPos from) const;
+		DocPos findNext(const Document& document, DocPos from) const;
 	} lineFold;
 
 	// break lines when word wrap is active
@@ -2404,9 +2408,10 @@ protected:
 
 	inline void resetCursorAnimationTimer() { cursorAnimationTimer = -0.3f; }
 
-	// rendering context
-	static constexpr size_t invalidLine = std::numeric_limits<size_t>::max();
+	// invalid index (used internally to mark size_t type indices as invalid)
+	static constexpr size_t invalidIndex = std::numeric_limits<size_t>::max();
 
+	// rendering context
 	bool firstFrame = true;
 	float cursorWidth;
 	ImVec2 cursorScreenPos;
@@ -2449,10 +2454,10 @@ protected:
 	static constexpr float miniMapViewPortActiveAlpha = 0.3f;
 
 	float cursorAnimationTimer = -0.3f;
-	size_t scrollToLineNumber = invalidLine;
+	size_t scrollToLineNumber = invalidIndex;
 	Scroll scrollToAlignment = Scroll::alignMiddle;
 	float scrollToFraction = 0.0f;
-	DocPos scrollToDocPos{invalidLine, 0};
+	DocPos scrollToDocPos{invalidIndex, 0};
 	float smoothScrollTargetY = -1.0f;
 	float smoothScrollTime = 0.0f;
 	static constexpr float smoothScrollDuration = 0.3f;
