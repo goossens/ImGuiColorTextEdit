@@ -24,6 +24,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "imgui.h"
@@ -476,8 +477,8 @@ public:
 	// specify a change callback (called when changes are made (including undo/redo))
 	// the delay parameter specifies a time in miliseconds that the editor will wait for before calling
 	// which helps in case you don't need to track every keystroke
-	inline void SetChangeCallback(const std::function<void()>& callback, int delay=0) {
-		delayedChangeCallback = callback;
+	inline void SetChangeCallback(std::function<void()> callback, int delay=0) {
+		delayedChangeCallback = std::move(callback);
 		delayedChangeDelay = std::chrono::milliseconds(delay);
 	}
 
@@ -488,18 +489,18 @@ public:
 	// this callback is different from the one above as it reports every change (not just a summary) and is very detailed
 	// it provides a list of changes made to the document in a single transaction (in the right order)
 	// be carefull with this callback as it gets very verbose (called on every keystroke, delete, cut, paste, undo and redo)
-	inline void SetTransactionCallback(const std::function<void(const Changes&)>& callback) { transactions.setCallback(callback); }
+	inline void SetTransactionCallback(std::function<void(const Changes&)> callback) { transactions.setCallback(std::move(callback)); }
 	inline void ClearTransactionCallback() { SetTransactionCallback(nullptr); }
 	inline bool HasTransactionCallback() const { return transactions.hasCallback(); }
 
 	// line-based callbacks (line numbers are zero-based)
 	// insertor callback is called for each line inserted and the result is used as the new line specific user data
 	// deletor callback is called for each line deleted (line specific user data is passed to callback)
-	inline void SetInsertor(const std::function<void*(size_t line)>& callback) { document.setInsertor(callback); }
+	inline void SetInsertor(std::function<void*(size_t line)> callback) { document.setInsertor(std::move(callback)); }
 	inline void ClearInsertor() { SetInsertor(nullptr); }
 	inline bool HasInsertor() const { return document.hasInsertor(); }
 
-	inline void SetDeletor(const std::function<void(size_t line, void* data)>& callback) { document.setDeletor(callback); }
+	inline void SetDeletor(std::function<void(size_t line, void* data)> callback) { document.setDeletor(std::move(callback)); }
 	inline void ClearDeletor() { SetDeletor(nullptr); }
 	inline bool HasDeletor() const { return document.hasDeletor(); }
 
@@ -512,7 +513,7 @@ public:
 	// the deletor callback (if specified) is called when a line is deleted (see above)
 	inline void SetUserData(size_t line, void* data) { document.setUserData(normalizeLine(line), data); }
 	inline void* GetUserData(size_t line) const { return document.getUserData(normalizeLine(line)); }
-	inline void IterateUserData(const std::function<void(size_t line, void* data)>& callback) const { document.iterateUserData(callback); }
+	inline void IterateUserData(std::function<void(size_t line, void* data)> callback) const { document.iterateUserData(std::move(callback)); }
 
 	// line-based decoration
 	struct Decorator {
@@ -524,9 +525,9 @@ public:
 	};
 
 	// setup a line decorator (width is number of glyphs)
-	inline void SetLineDecorator(size_t width, const std::function<void(Decorator& decorator)>& callback) {
+	inline void SetLineDecorator(size_t width, std::function<void(Decorator& decorator)> callback) {
 		decoratorWidth = width;
-		decoratorCallback = callback;
+		decoratorCallback = std::move(callback);
 	}
 
 	inline void ClearLineDecorator() { SetLineDecorator(0, nullptr); }
@@ -556,7 +557,7 @@ public:
 		size_t cursorIndex;
 	};
 
-	inline void SetCustomCaretRenderer(const std::function<void(const CustomCaret& data)>& callback) { customCaretCallback = callback; }
+	inline void SetCustomCaretRenderer(std::function<void(const CustomCaret& data)> callback) { customCaretCallback = std::move(callback); }
 	inline void ClearCustomCaretRenderer() { customCaretCallback = nullptr; }
 	inline bool HasCustomCaretRenderer() const { return customCaretCallback != nullptr; }
 
@@ -587,7 +588,7 @@ public:
 		ImU32 color;
 	};
 
-	inline void SetCustomLineNumberRenderer(const std::function<void(const CustomLineNumber& data)>& callback) { customLineNumberCallback = callback; }
+	inline void SetCustomLineNumberRenderer(std::function<void(const CustomLineNumber& data)> callback) { customLineNumberCallback = std::move(callback); }
 	inline void ClearCustomLineNumberRenderer() { customLineNumberCallback = nullptr; }
 	inline bool HasCustomLineNumberRenderer() const { return customLineNumberCallback != nullptr; }
 
@@ -601,15 +602,15 @@ public:
 		void* userData;
 	};
 
-	inline void SetLineNumberContextMenuCallback(const std::function<void(PopupData& data)>& callback) { lineNumberContextMenuCallback = callback; }
+	inline void SetLineNumberContextMenuCallback(std::function<void(PopupData& data)> callback) { lineNumberContextMenuCallback = std::move(callback); }
 	inline void ClearLineNumberContextMenuCallback() { SetLineNumberContextMenuCallback(nullptr); }
 	inline bool HasLineNumberContextMenuCallback() const { return lineNumberContextMenuCallback != nullptr; }
 
-	inline void SetTextContextMenuCallback(const std::function<void(PopupData& data)>& callback) { textContextMenuCallback = callback; }
+	inline void SetTextContextMenuCallback(std::function<void(PopupData& data)> callback) { textContextMenuCallback = std::move(callback); }
 	inline void ClearTextContextMenuCallback() { SetTextContextMenuCallback(nullptr); }
 	inline bool HasTextContextMenuCallback() const { return textContextMenuCallback != nullptr; }
 
-	inline void SetTextHoverCallback(const std::function<void(PopupData& data)>& callback) { textHoverCallback = callback; }
+	inline void SetTextHoverCallback(std::function<void(PopupData& data)> callback) { textHoverCallback = std::move(callback); }
 	inline void ClearTextHoverCallback() { SetTextHoverCallback(nullptr); }
 	inline bool HasTextHoverCallback() const { return textHoverCallback != nullptr; }
 
@@ -631,13 +632,13 @@ public:
 	inline void MoveUpLines() { if (!config.readOnly) moveUpLines(); }
 	inline void MoveDownLines() { if (!config.readOnly) moveDownLines(); }
 	inline void ToggleComments() { if (!config.readOnly && config.language) toggleComments(); }
-	inline void FilterSelections(const std::function<std::string(std::string_view)>& filter) { if (!config.readOnly) filterSelections(filter); }
+	inline void FilterSelections(std::function<std::string(std::string_view)> filter) { if (!config.readOnly) filterSelections(std::move(filter)); }
 	inline void SelectionToLowerCase() { if (!config.readOnly) selectionToLowerCase(); }
 	inline void SelectionToUpperCase() { if (!config.readOnly) selectionToUpperCase(); }
 
 	// useful functions to work on entire text
 	inline void StripTrailingWhitespaces() { if (!config.readOnly) stripTrailingWhitespaces(); }
-	inline void FilterLines(const std::function<std::string(std::string_view)>& filter) { if (!config.readOnly) filterLines(filter); }
+	inline void FilterLines(std::function<std::string(std::string_view)> filter) { if (!config.readOnly) filterLines(std::move(filter)); }
 	inline void TabsToSpaces() { if (!config.readOnly) tabsToSpaces(); }
 	inline void SpacesToTabs() { if (!config.readOnly) spacesToTabs(); }
 
@@ -738,7 +739,7 @@ public:
 	inline void SetKeyMappings(const KeyMappings& mapping) { keyMappings = mapping; }
 	inline void ResetKeyMappings() { keyMappings.setDefaults(); }
 	inline const KeyMappings& GetKeyMappings() const { return keyMappings; }
-	inline void SetCustomFunctionCallback(const std::function<void(ImGuiKeyChord)>& callback) { customFunctionCallback = callback; }
+	inline void SetCustomFunctionCallback(std::function<void(ImGuiKeyChord)> callback) { customFunctionCallback = std::move(callback); }
 
 	// color palette support
 	enum class Color : char {
@@ -995,12 +996,12 @@ public:
 	inline const Language* GetLanguage() const { return config.language; };
 	inline bool HasLanguage() const { return config.language != nullptr; }
 	inline std::string GetLanguageName() const { return config.language == nullptr ? "None" : config.language->name; }
-	inline void SetLanguageChangedCallback(const std::function<void()>& callback) { languageChangedCallback = callback; }
+	inline void SetLanguageChangedCallback(std::function<void()> callback) { languageChangedCallback = std::move(callback); }
 
 	// access language registry
 
 	// add a language definition to the registry
-	static void RegisterLanguage(const std::string& name, const std::function<Language*()>& creator, const std::vector<std::string>& extensions);
+	static void RegisterLanguage(const std::string& name, std::function<Language*()> creator, const std::vector<std::string> extensions);
 
 	// return the named language definition or nullptr if name is unknown
 	static const Language* LookupLanguage(const std::string& name);
@@ -1011,9 +1012,11 @@ public:
 	// get sorted list of registered language names
 	static const std::vector<std::string> GetRegisteredLanguages();
 
-	// iterate through identifiers detected by the colorizer (based on current language)
-	// another color can be specified to iterate through those tokens instead (e.g. Color::preprocessor)
-	inline void IterateIdentifiers(std::function<void(const std::string& identifier)> callback, Color color=Color::identifier) const { document.iterateIdentifiers(callback, color); }
+	// iterate through identifiers identified by the colorizer (based on current language)
+	inline void IterateIdentifiers(std::function<void(const std::string& identifier)> callback) const { document.iterateTokens(std::move(callback), Color::identifier); }
+
+	// iterate through tokens identified by the colorizer (based on current language)
+	inline void IterateTokens(std::function<void(const std::string& identifier)> callback, Color color) const { document.iterateTokens(std::move(callback), color); }
 
 	// autocomplete state (acts as API between editor and outer application)
 	struct AutoCompleteState {
@@ -1589,7 +1592,7 @@ protected:
 		ImWchar getCodePoint(DocPos location) const;
 
 		// iterate through glyphs between two positions
-		void iterateGlyphs(DocPos start, DocPos end, const std::function<void(Glyph& glyph)>& callback);
+		void iterateGlyphs(DocPos start, DocPos end, std::function<void(Glyph& glyph)> callback);
 
 		// get line or color state
 		inline size_t getLineSize(size_t line) const { return at(line).size(); }
@@ -1619,22 +1622,22 @@ protected:
 		inline void resetUpdated() { updated = false; }
 
 		// set word codepoint validator callback
-		inline void setWordCodePointValidator(const std::function<bool(ImWchar codepoint)>& callback) { wordCodePointValidator = callback; }
+		inline void setWordCodePointValidator(std::function<bool(ImWchar codepoint)> callback) { wordCodePointValidator = std::move(callback); }
 
 		// line-based callbacks
-		inline void setInsertor(const std::function<void*(size_t line)>& callback) { insertor = callback; }
+		inline void setInsertor(std::function<void*(size_t line)> callback) { insertor = std::move(callback); }
 		inline bool hasInsertor() const { return insertor != nullptr; }
 
-		inline void setDeletor(const std::function<void(size_t line, void* data)>& callback) { deletor = callback; }
+		inline void setDeletor(std::function<void(size_t line, void* data)> callback) { deletor = std::move(callback); }
 		inline bool hasDeletor() const { return deletor != nullptr; }
 
 		// access line user data
 		void setUserData(size_t line, void* data);
 		void* getUserData(size_t line) const;
-		void iterateUserData(const std::function<void(size_t line, void* data)>& callback) const;
+		void iterateUserData(std::function<void(size_t line, void* data)> callback) const;
 
-		// iterate through document to find identifiers (or other tokens of the specified color)
-		void iterateIdentifiers(std::function<void(const std::string& identifier)> callback, Color color=Color::identifier) const;
+		// iterate through document to find specified tokens
+		void iterateTokens(std::function<void(const std::string& identifier)> callback, Color color) const;
 
 		// utility functions
 		bool isWord(ImWchar codepoint) const;
@@ -1859,7 +1862,7 @@ protected:
 		inline bool isAggregating() const { return aggregating; }
 
 		// set transaction callback
-		inline void setCallback(const std::function<void(const Changes&)>& cb) { callback = cb; }
+		inline void setCallback(std::function<void(const Changes&)> cb) { callback = std::move(cb); }
 		inline bool hasCallback() const { return callback != nullptr; }
 
 	private:
@@ -2380,13 +2383,13 @@ protected:
 	void toggleComments();
 
 	// transform selections (filter function should accept and return UTF-8 encoded strings)
-	void filterSelections(const std::function<std::string(std::string_view)>& filter);
+	void filterSelections(std::function<std::string(std::string_view)> filter);
 	void selectionToLowerCase();
 	void selectionToUpperCase();
 
 	// transform entire document (filter function should accept and return UTF-8 encoded strings)
 	void stripTrailingWhitespaces();
-	void filterLines(const std::function<std::string(std::string_view)>& filter);
+	void filterLines(std::function<std::string(std::string_view)> filter);
 	void tabsToSpaces();
 	void spacesToTabs();
 

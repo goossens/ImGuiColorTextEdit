@@ -3200,7 +3200,7 @@ void TextEditor::toggleComments() {
 //	TextEditor::filterSelections
 //
 
-void TextEditor::filterSelections(const std::function<std::string(std::string_view)>& filter) {
+void TextEditor::filterSelections(std::function<std::string(std::string_view)> filter) {
 	const auto transaction = startTransaction();
 
 	// process all cursors
@@ -3323,7 +3323,7 @@ void TextEditor::stripTrailingWhitespaces() {
 //	TextEditor::filterLines
 //
 
-void TextEditor::filterLines(const std::function<std::string(std::string_view)>& filter) {
+void TextEditor::filterLines(std::function<std::string(std::string_view)> filter) {
 	const auto transaction = startTransaction();
 
 	// process all the lines
@@ -4304,7 +4304,7 @@ ImWchar TextEditor::Document::getCodePoint(DocPos location) const {
 //	TextEditor::Document::iterateGlyphs
 //
 
-void TextEditor::Document::iterateGlyphs(DocPos start, DocPos end, const std::function<void(Glyph&)>&callback) {
+void TextEditor::Document::iterateGlyphs(DocPos start, DocPos end, std::function<void(Glyph&)> callback) {
 	if (start.line == end.line) {
 		// start and end are on same line
 		for (size_t i = start.index; i < end.index; i++) {
@@ -4653,7 +4653,7 @@ void* TextEditor::Document::getUserData(size_t line) const {
 //	TextEditor::Document::iterateUserData
 //
 
-void TextEditor::Document::iterateUserData(const std::function<void(size_t line, void* data)>& callback) const {
+void TextEditor::Document::iterateUserData(std::function<void(size_t line, void* data)> callback) const {
 	for (size_t i = 0; i < size(); i++) {
 		callback(i, at(i).userData);
 	}
@@ -4661,10 +4661,10 @@ void TextEditor::Document::iterateUserData(const std::function<void(size_t line,
 
 
 //
-//	TextEditor::Document::iterateIdentifiers
+//	TextEditor::Document::iterateTokens
 //
 
-void TextEditor::Document::iterateIdentifiers(std::function<void(const std::string&)> callback, Color color) const {
+void TextEditor::Document::iterateTokens(std::function<void(const std::string&)> callback, Color color) const {
 	for (size_t i = 0; i < size(); i++) {
 		auto p = at(i).begin();
 		const auto end = at(i).end();
@@ -9146,7 +9146,7 @@ void TextEditor::LineFold::processCodeBlocks(const Document& document, const Cod
 //
 
 void TextEditor::LineFold::processComments(const Document& document) {
-	static const auto isDocumentationLine = [](const Line& line) {
+	const auto isDocumentationLine = [](const Line& line) {
 		auto result = false;
 
 		if (line.empty()) {
@@ -9764,7 +9764,7 @@ void TextEditor::AutoComplete::setConfig(const AutoCompleteConfig* config) {
 		configuration = *config;
 
 		// decode extra trigger and word codepoints
-		static const auto decode = [](const std::string_view& text, std::vector<ImWchar>& codepoints) {
+		const auto decode = [](const std::string_view& text, std::vector<ImWchar>& codepoints) {
 			codepoints.clear();
 
 			for (auto i = text.begin(); i < text.end();) {
@@ -12278,10 +12278,10 @@ void TextEditor::SetLanguage(const Language* language) {
 //	TextEditor::RegisterLanguage
 //
 
-void TextEditor::RegisterLanguage(const std::string& name, const std::function<Language*()>& creator, const std::vector<std::string>& extensions) {
+void TextEditor::RegisterLanguage(const std::string& name, std::function<Language*()> creator, const std::vector<std::string> extensions) {
 	// create new record
 	const auto index = builtinLanguages.size();
-	builtinLanguages.emplace_back(LanguageRegistration{name, creator, extensions});
+	builtinLanguages.emplace_back(LanguageRegistration{name, std::move(creator), extensions});
 
 	// update indices
 	builtinLanguageNameIndex[name] = index;
