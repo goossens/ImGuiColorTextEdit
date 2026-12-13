@@ -4664,17 +4664,17 @@ void TextEditor::Document::iterateUserData(std::function<void(size_t line, void*
 //	TextEditor::Document::iterateIdentifiers
 //
 
-void TextEditor::Document::iterateIdentifiers(std::function<void(const std::string&)> callback) const {
+void TextEditor::Document::iterateIdentifiers(std::function<void(const std::string&)> callback, Color color) const {
 	for (size_t i = 0; i < size(); i++) {
 		auto p = at(i).begin();
 		const auto end = at(i).end();
 		char utf8[4];
 
 		while (p < end) {
-			if (p->color == TextEditor::Color::identifier) {
+			if (p->color == color) {
 				std::string identifier;
 
-				while (p < end && p->color== TextEditor::Color::identifier) {
+				while (p < end && p->color == color) {
 					identifier.append(std::string_view(utf8, CodePoint::write(utf8, p->codepoint)));
 					p++;
 				}
