@@ -175,7 +175,7 @@ struct TextEditorJulia {
 							fraction = skipDigits(++fraction, end, 16);
 						}
 
-						auto exponent = skipExponent(fraction, end, true);
+						const auto exponent = skipExponent(fraction, end, true);
 
 						if (exponent != fraction) {
 							i = exponent;
@@ -330,7 +330,7 @@ struct TextEditorJulia {
 
 		} else if (c == 'a' || c == 'p' || c == 'm') {
 			// contextual keywords (abstract type, primitive type, mutable struct)
-			auto wordEnd = getIdentifier(start, end);
+			const auto wordEnd = getIdentifier(start, end);
 			const char* second = nullptr;
 
 			if (matchesWord(start, wordEnd, "abstract") || matchesWord(start, wordEnd, "primitive")) {

@@ -89,7 +89,7 @@ you can mark them as custom functions and you need to register a callback to han
 	keyMappings.insertMapping(ImGuiKey_F15, false, TextEditor::Function::custom);
 	editor.SetKeyMappings(keyMappings);
 
-	editor.SetCustomFunctionCallback(std::function<[](ImGuiKeyChord keychord)> {
+	editor.SetCustomFunctionCallback([](ImGuiKeyChord keychord) {
 		if (keychord == ImGuiKey_F13) {
 			// do something
 

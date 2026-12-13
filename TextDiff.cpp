@@ -342,7 +342,7 @@ void TextDiff::IntegratedView::renderScrollbar() {
 		const ImRect scrollbarFrame(textPos, scrollbarTop, textEnd, scrollbarTop + scrollbarSize);
 		ImS64 scroll = static_cast<ImS64>(textScroll);
 
-		auto corners = ImGui::CalcRoundingFlagsForRectInRect(scrollbarFrame, outerRect, ImGui::GetStyle().WindowBorderSize);
+		const auto corners = ImGui::CalcRoundingFlagsForRectInRect(scrollbarFrame, outerRect, ImGui::GetStyle().WindowBorderSize);
 
 		if (ImGui::ScrollbarEx(
 			scrollbarFrame,
@@ -701,9 +701,9 @@ void TextDiff::SideBySideView::renderScrollbars() {
 		const ImRect rightScrollbarFrame(rightTextPos, scrollbarTop, rightTextEnd, scrollbarTop + scrollbarSize);
 		ImS64 scroll = static_cast<ImS64>(textScroll);
 
-		auto windowBorderSize = ImGui::GetStyle().WindowBorderSize;
-		auto leftCorners = ImGui::CalcRoundingFlagsForRectInRect(leftScrollbarFrame, outerRect, windowBorderSize);
-		auto rightCorners = ImGui::CalcRoundingFlagsForRectInRect(rightScrollbarFrame, outerRect, windowBorderSize);
+		const auto windowBorderSize = ImGui::GetStyle().WindowBorderSize;
+		const auto leftCorners = ImGui::CalcRoundingFlagsForRectInRect(leftScrollbarFrame, outerRect, windowBorderSize);
+		const auto rightCorners = ImGui::CalcRoundingFlagsForRectInRect(rightScrollbarFrame, outerRect, windowBorderSize);
 
 		if (ImGui::ScrollbarEx(
 			leftScrollbarFrame,

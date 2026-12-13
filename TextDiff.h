@@ -64,7 +64,7 @@ public:
 
 private:
 	// information about a single line
-	enum class DiffType {
+	enum class DiffType : char {
 		common,
 		added,
 		deleted

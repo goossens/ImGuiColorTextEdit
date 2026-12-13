@@ -1,7 +1,7 @@
 # Language Server Protocol (LSP) Bridge
 
 The text editor does not directly interact with language servers as this
-would overcomplicate the widget. An optional bridge is however available
+would over complicate the widget. An optional bridge is however available
 as an addon contained in the **extras** folder. This feature is experimental
 and certainly a work in progress.
 
@@ -12,8 +12,7 @@ C++20. The example application does this and you can use it as a guide.
 If C++20 or an extra dependency are a bridge (pun intended) too far for you,
 feel free to come up with your own solution and contribute it back.
 
-Right now, a Language Server is only used for autocomplete and rollover
-help but in the future other services could be used.
+Right now, a Language Server is only used for autocomplete and rollover help but in the future other services could be used.
 
 To use the language server solution, do the following:
 

@@ -1928,16 +1928,16 @@ void TextEditor::selectColumn(ImVec2 mousePos) {
 		column = 0;
 	}
 
-	auto end = VisPos(row, column);
+	const auto end = VisPos(row, column);
 	auto& mainCursor = cursors.getMain();
-	auto mainCursorStart = mainCursor.getInteractiveStart();
+	const auto mainCursorStart = mainCursor.getInteractiveStart();
 
 	mainCursor.update(visPos2DocPos(normalizePos(VisPos(docPos2VisPos(mainCursorStart).row, column))));
 	cursors.clearAdditional();
 
-	auto start = docPos2VisPos(mainCursorStart);
-	auto left = std::min(start.column, end.column);
-	auto right = std::max(start.column, end.column);
+	const auto start = docPos2VisPos(mainCursorStart);
+	const auto left = std::min(start.column, end.column);
+	const auto right = std::max(start.column, end.column);
 
 	if (end >= start) {
 		for (size_t i = start.row + 1; i <= end.row; i++) {
@@ -1978,7 +1978,7 @@ void TextEditor::copy() const {
 	if (cursors.anyHasSelection()) {
 		for (const auto& cursor : cursors) {
 			if (text.size()) {
-				text += "\n";
+				text += '\n';
 			}
 
 			if (cursor.hasSelection()) {
@@ -3200,7 +3200,7 @@ void TextEditor::toggleComments() {
 //	TextEditor::filterSelections
 //
 
-void TextEditor::filterSelections(std::function<std::string(std::string_view)> filter) {
+void TextEditor::filterSelections(const std::function<std::string(std::string_view)>& filter) {
 	const auto transaction = startTransaction();
 
 	// process all cursors
@@ -3323,7 +3323,7 @@ void TextEditor::stripTrailingWhitespaces() {
 //	TextEditor::filterLines
 //
 
-void TextEditor::filterLines(std::function<std::string(std::string_view)> filter) {
+void TextEditor::filterLines(const std::function<std::string(std::string_view)>& filter) {
 	const auto transaction = startTransaction();
 
 	// process all the lines
@@ -3461,7 +3461,7 @@ std::shared_ptr<TextEditor::Transaction> TextEditor::startTransaction(bool cance
 //	TextEditor::endTransaction
 //
 
-bool TextEditor::endTransaction(std::shared_ptr<Transaction> transaction) {
+bool TextEditor::endTransaction(const std::shared_ptr<Transaction>& transaction) {
 	if (transaction->size() > 0) {
 		cursors.update(document);
 		transaction->setAfterState(cursors);
@@ -3478,7 +3478,7 @@ bool TextEditor::endTransaction(std::shared_ptr<Transaction> transaction) {
 //	TextEditor::insertTextIntoAllCursors
 //
 
-void TextEditor::insertTextIntoAllCursors(std::shared_ptr<Transaction> transaction, const std::string_view& text) {
+void TextEditor::insertTextIntoAllCursors(const std::shared_ptr<Transaction>& transaction, const std::string_view& text) {
 	// delete any selection content first
 	deleteTextFromAllCursors(transaction);
 
@@ -3496,7 +3496,7 @@ void TextEditor::insertTextIntoAllCursors(std::shared_ptr<Transaction> transacti
 //	TextEditor::deleteTextFromAllCursors
 //
 
-void TextEditor::deleteTextFromAllCursors(std::shared_ptr<Transaction> transaction) {
+void TextEditor::deleteTextFromAllCursors(const std::shared_ptr<Transaction>& transaction) {
 	for (auto cursor = cursors.begin(); cursor < cursors.end(); cursor++) {
 		if (cursor->hasSelection()) {
 			const auto start = cursor->getSelectionStart();
@@ -3513,7 +3513,7 @@ void TextEditor::deleteTextFromAllCursors(std::shared_ptr<Transaction> transacti
 //	TextEditor::autoIndentAllCursors
 //
 
-void TextEditor::autoIndentAllCursors(std::shared_ptr<Transaction> transaction) {
+void TextEditor::autoIndentAllCursors(const std::shared_ptr<Transaction>& transaction) {
 	for (auto cursor = cursors.begin(); cursor < cursors.end(); cursor++) {
 		const auto start = cursor->getSelectionStart();
 
@@ -3557,13 +3557,13 @@ void TextEditor::autoIndentAllCursors(std::shared_ptr<Transaction> transaction) 
 		if (previousChar == CodePoint::openCurlyBracket || previousChar == CodePoint::openSquareBracket) {
 			if (config.insertSpacesOnTabs) {
 				for (size_t i = 0; i < config.tabSize; i++) {
-					insert += " ";
+					insert += ' ';
 				}
 
 				newCursorIndex += config.tabSize;
 
 			} else {
-				insert += "\t";
+				insert += '\t';
 				newCursorIndex++;
 			}
 
@@ -3589,7 +3589,7 @@ void TextEditor::autoIndentAllCursors(std::shared_ptr<Transaction> transaction) 
 //	TextEditor::insertText
 //
 
-TextEditor::DocPos TextEditor::insertText(std::shared_ptr<Transaction> transaction, DocPos start, const std::string_view& text) {
+TextEditor::DocPos TextEditor::insertText(const std::shared_ptr<Transaction>& transaction, DocPos start, const std::string_view& text) {
 	// update document, add transaction and return position of end of insert
 	// this function does not change the cursors
 	const auto end = document.insertText(config, start, text);
@@ -3603,7 +3603,7 @@ TextEditor::DocPos TextEditor::insertText(std::shared_ptr<Transaction> transacti
 //	TextEditor::deleteText
 //
 
-void TextEditor::deleteText(std::shared_ptr<Transaction> transaction, DocPos start, DocPos end) {
+void TextEditor::deleteText(const std::shared_ptr<Transaction>& transaction, DocPos start, DocPos end) {
 	// update document and add transaction
 	// this function does not change the cursors
 	const auto text = document.getSectionText(start, end);
@@ -4057,7 +4057,7 @@ void TextEditor::Cursors::update(const Document& document) {
 
 			// merge cursors
 			for (auto cursor = rbegin(); cursor < rend() - 1;) {
-				auto previous = cursor + 1;
+				const auto previous = cursor + 1;
 
 				if (previous->getSelectionEnd() >= cursor->getSelectionEnd()) {
 					// handle case where one cursor completely contains another cursor
@@ -4116,7 +4116,7 @@ void TextEditor::Cursors::update(const Document& document) {
 //
 
 void TextEditor::Cursors::adjustForInsert(iterator start, DocPos insertStart, DocPos insertEnd, bool includeCurrent) {
-	auto first = includeCurrent ? start : start + 1;
+	const auto first = includeCurrent ? start : start + 1;
 
 	for (auto cursor = first; cursor < end(); cursor++) {
 		cursor->adjustForInsert(insertStart, insertEnd);
@@ -4129,7 +4129,7 @@ void TextEditor::Cursors::adjustForInsert(iterator start, DocPos insertStart, Do
 //
 
 void TextEditor::Cursors::adjustForDelete(iterator start, DocPos deleteStart, DocPos deleteEnd, bool includeCurrent) {
-	auto first = includeCurrent ? start : start + 1;
+	const auto first = includeCurrent ? start : start + 1;
 
 	for (auto cursor = first; cursor < end(); cursor++) {
 		cursor->adjustForDelete(deleteStart, deleteEnd);
@@ -4304,7 +4304,7 @@ ImWchar TextEditor::Document::getCodePoint(DocPos location) const {
 //	TextEditor::Document::iterateGlyphs
 //
 
-void TextEditor::Document::iterateGlyphs(DocPos start, DocPos end, std::function<void(Glyph&)> callback) {
+void TextEditor::Document::iterateGlyphs(DocPos start, DocPos end, const std::function<void(Glyph&)>&callback) {
 	if (start.line == end.line) {
 		// start and end are on same line
 		for (size_t i = start.index; i < end.index; i++) {
@@ -4653,7 +4653,7 @@ void* TextEditor::Document::getUserData(size_t line) const {
 //	TextEditor::Document::iterateUserData
 //
 
-void TextEditor::Document::iterateUserData(std::function<void(size_t line, void* data)> callback) const {
+void TextEditor::Document::iterateUserData(const std::function<void(size_t line, void* data)>& callback) const {
 	for (size_t i = 0; i < size(); i++) {
 		callback(i, at(i).userData);
 	}
@@ -4664,7 +4664,7 @@ void TextEditor::Document::iterateUserData(std::function<void(size_t line, void*
 //	TextEditor::Document::iterateIdentifiers
 //
 
-void TextEditor::Document::iterateIdentifiers(std::function<void(const std::string&)> callback) const {
+void TextEditor::Document::iterateIdentifiers(const std::function<void(const std::string&)>& callback) const {
 	for (size_t i = 0; i < size(); i++) {
 		auto p = at(i).begin();
 		const auto end = at(i).end();
@@ -5079,7 +5079,7 @@ void TextEditor::Transactions::reset() {
 //	TextEditor::Transactions::add
 //
 
-void TextEditor::Transactions::add(std::shared_ptr<Transaction> transaction) {
+void TextEditor::Transactions::add(const std::shared_ptr<Transaction>& transaction) {
 	resize(undoIndex);
 	push_back(transaction);
 	undoIndex++;
@@ -5196,7 +5196,7 @@ void TextEditor::Transactions::endAggregation() {
 			transaction.setAfterState(at(undoIndex - 1)->getAfterState());
 
 			for (size_t i = aggregationIndex; i < undoIndex; i++) {
-				for (auto& action : *at(i)) {
+				for (const auto& action : *at(i)) {
 					transaction.push_back(action);
 				}
 			}
@@ -5356,7 +5356,7 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 					}
 
 					// determine preprocessor directive
-					auto preprocessorStart = glyph;
+					const auto preprocessorStart = glyph;
 
 					while (glyph < end && CodePoint::isLetter(glyph->codepoint)) {
 						glyph++;
@@ -5728,7 +5728,7 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 	language = config.language;
 
 	// see if bracket data is required
-	auto required = language && (showMatchingBrackets || showCodeBlockLines || lineFolding);
+	const auto required = language && (showMatchingBrackets || showCodeBlockLines || lineFolding);
 
 	if (configChanged && !required) {
 		// if configuration changed, clear the bracket pair list
@@ -5783,7 +5783,7 @@ void TextEditor::Bracketeer::update(const Config& config, Document& document) {
 				// handle a "bracket closer" that is not in a comment or string
 				} else if (isBracketCandidate(glyph) && CodePoint::isBracketCloser(glyph.codepoint)) {
 					if (levels.size()) {
-						auto pairIndex = levels.back();
+						const auto pairIndex = levels.back();
 						auto& lastBracket = at(pairIndex);
 						levels.pop_back();
 						level--;
@@ -5914,7 +5914,7 @@ void TextEditor::CodeBlocks::update(const Config& config, const Document& docume
 	language = config.language;
 
 	// see if codeblock data is required
-	auto required = language && (showCodeBlockLines || lineFolding);
+	const auto required = language && (showCodeBlockLines || lineFolding);
 
 	if (configChanged && !required) {
 		clear();
@@ -5988,7 +5988,7 @@ void TextEditor::CodeBlocks::processIndentBasedBlocks(const Document& document) 
 	size_t indent = 0;
 
 	for (auto& block : *this) {
-		auto blockIndent = document[block.start.line].indent;
+		const auto blockIndent = document[block.start.line].indent;
 
 		if (blockIndent > indent) {
 			indent = blockIndent;
@@ -8896,7 +8896,7 @@ bool TextEditor::LineFold::update(const Config& config, Document& document, cons
 	language = config.language;
 
 	// see if line folding is required
-	auto required = language && lineFolding;
+	const auto required = language && lineFolding;
 
 	if (configChanged && !required) {
 		// clear folding list and reset all lines
@@ -9073,7 +9073,7 @@ void TextEditor::LineFold::processBrackets(const Document& document, const Brack
 
 			// see if we can find start of fold for non-K&R styled code
 			if (findNext(document, document.getStartOfLine(start)) == start) {
-				auto pos = findPrevious(document, start);
+				const auto pos = findPrevious(document, start);
 
 				if (document.getCodePoint(pos) == ')' && bracketPair.previousPair != invalidIndex) {
 					auto& previousPair = bracketeer[bracketPair.previousPair];
@@ -9146,7 +9146,7 @@ void TextEditor::LineFold::processCodeBlocks(const Document& document, const Cod
 //
 
 void TextEditor::LineFold::processComments(const Document& document) {
-	static auto isDocumentationLine = [](const Line& line) {
+	static const auto isDocumentationLine = [](const Line& line) {
 		auto result = false;
 
 		if (line.empty()) {
@@ -9154,7 +9154,7 @@ void TextEditor::LineFold::processComments(const Document& document) {
 
 		} else {
 			auto i = line.begin();
-			auto end = line.end();
+			const auto end = line.end();
 
 			while (i < end && TextEditor::CodePoint::isWhiteSpace(i->codepoint)) {
 				i++;
@@ -9175,7 +9175,7 @@ void TextEditor::LineFold::processComments(const Document& document) {
 	};
 
 	size_t i = 0;
-	size_t end = document.size();
+	const size_t end = document.size();
 
 	while (i < end) {
 		if (isDocumentationLine(document[i])) {
@@ -9235,7 +9235,7 @@ TextEditor::DocPos TextEditor::LineFold::findPrevious(const Document& document, 
 		auto index = from.index;
 
 		while (!done && index > 0) {
-			auto color = line[index - 1].color;
+			const auto color = line[index - 1].color;
 
 			if (color == Color::whitespace || color ==  Color::comment) {
 				index--;
@@ -9273,7 +9273,7 @@ TextEditor::DocPos TextEditor::LineFold::findNext(const Document& document, DocP
 		auto index = from.index;
 
 		while (!done && index < line.size()) {
-			auto color = line[index].color;
+			const auto color = line[index].color;
 
 			if (color == Color::whitespace || color ==  Color::comment) {
 				index++;
@@ -9764,7 +9764,7 @@ void TextEditor::AutoComplete::setConfig(const AutoCompleteConfig* config) {
 		configuration = *config;
 
 		// decode extra trigger and word codepoints
-		auto decode = [](const std::string_view& text, std::vector<ImWchar>& codepoints) {
+		static const auto decode = [](const std::string_view& text, std::vector<ImWchar>& codepoints) {
 			codepoints.clear();
 
 			for (auto i = text.begin(); i < text.end();) {
@@ -12278,7 +12278,7 @@ void TextEditor::SetLanguage(const Language* language) {
 //	TextEditor::RegisterLanguage
 //
 
-void TextEditor::RegisterLanguage(const std::string name, std::function<Language*()> creator, const std::vector<std::string> extensions) {
+void TextEditor::RegisterLanguage(const std::string& name, const std::function<Language*()>& creator, const std::vector<std::string>& extensions) {
 	// create new record
 	const auto index = builtinLanguages.size();
 	builtinLanguages.emplace_back(LanguageRegistration{name, creator, extensions});
@@ -12308,7 +12308,7 @@ static void completeLanguageDefinition(TextEditor::Language* language, const std
 
 	// handle preprocessor blocks (if required)
 	if (language->preprocess) {
-		static std::vector<std::pair<std::string, std::string>> preprocessorBlocks = {
+		static const std::vector<std::pair<std::string, std::string>> preprocessorBlocks = {
 			{"if", "endif"},
 			{"if", "elsif"},
 			{"if", "else"},
@@ -12324,7 +12324,7 @@ static void completeLanguageDefinition(TextEditor::Language* language, const std
 
 		uint8_t blockMarkerIndex = 1;
 
-		for (auto& block : preprocessorBlocks) {
+		for (const auto& block : preprocessorBlocks) {
 			uint8_t start;
 			uint8_t end;
 
@@ -12360,7 +12360,7 @@ static void completeLanguageDefinition(TextEditor::Language* language, const std
 	if (language->keywordBlocks.size()) {
 		uint8_t blockMarkerIndex = 1;
 
-		for (auto& block : language->keywordBlocks) {
+		for (const auto& block : language->keywordBlocks) {
 			uint8_t start;
 			uint8_t end;
 
