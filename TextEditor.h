@@ -2245,6 +2245,7 @@ protected:
 
 	// update editor state after changes caused by API calls or user interactions
 	bool updateState();
+	void preserveScrolling();
 
 	// keyboard and mouse interactions
 	void handleKeyboardInputs();
@@ -2468,6 +2469,9 @@ protected:
 	float smoothScrollTime = 0.0f;
 	static constexpr float smoothScrollDuration = 0.3f;
 	bool resetDearImGuiScrolling = false;
+
+	bool oldWordWrap = false;
+	size_t oldWordWrapColumns = 0;
 
 	size_t decoratorWidth = 0;
 	std::function<void(Decorator&)> decoratorCallback;

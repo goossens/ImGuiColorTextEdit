@@ -1190,24 +1190,13 @@ void TextEditor::renderPopups() {
 bool TextEditor::updateState() {
 	// this function gets called to handle possible changes caused by the API or user interactions
 	// the overlays determine what they need to do to update their state (could be nothing)
+	preserveScrolling();
 	colorizer.update(config, document);
 	bracketeer.update(config, document);
 	codeBlocks.update(config, document);
 	lineFold.update(config, document, bracketeer, codeBlocks);
 	cursors.update(document);
-
-	float unused;
-	const auto firstVisibleLineFraction = std::modf(ImGui::GetScrollY() / glyphSize.y, &unused);
-	const auto previousFirstLine = visPos2DocPos(VisPos(firstVisibleRow, 0)).line;
-
-	if (typeSetter.update(config, document, lineFold)) {
-		// see if we can scroll to preserve the first visible line
-		// but we don't overrule outstanding requests
-		if (scrollToLineNumber == invalidIndex && scrollToDocPos.line == invalidIndex) {
-			scrollToLine(previousFirstLine, Scroll::alignTop, firstVisibleLineFraction);
-		}
-	}
-
+	typeSetter.update(config, document, lineFold);
 	miniMap.update(config, document, typeSetter);
 
 	// handle possible delayed change callback
@@ -1252,6 +1241,31 @@ bool TextEditor::updateState() {
 	totalSize = ImVec2(width, height);
 
 	return documentChanged;
+}
+
+
+//
+//	TextEditor::preserveScrolling
+//
+
+void TextEditor::preserveScrolling() {
+	// this only applies when wordwrap settings are changed
+	if (oldWordWrap != config.wordWrap || (oldWordWrap && oldWordWrapColumns != config.wordWrapColumns)) {
+		// see if we can scroll to preserve the first visible line
+		// but we ensure rows are in bounds and we don't overrule outstanding scroll requests
+		if (firstVisibleRow < typeSetter.size() &&
+			scrollToLineNumber == invalidIndex &&
+			scrollToDocPos.line == invalidIndex) {
+
+			float unused;
+			const auto firstVisibleLineFraction = std::modf(ImGui::GetScrollY() / glyphSize.y, &unused);
+			const auto previousFirstLine = visPos2DocPos(VisPos(firstVisibleRow, 0)).line;
+			scrollToLine(previousFirstLine, Scroll::alignTop, firstVisibleLineFraction);
+		}
+	}
+
+	oldWordWrap = config.wordWrap;
+	oldWordWrapColumns = config.wordWrapColumns;
 }
 
 
@@ -9622,7 +9636,7 @@ TextEditor::VisPos TextEditor::TypeSetter::docPos2VisPos(const Document& documen
 //
 
 TextEditor::DocPos TextEditor::TypeSetter::visPos2DocPos(const Document& document, VisPos pos) const {
-	if (pos.row >= size()) {
+	if (pos.row >= size() || at(pos.row).line >= document.size()) {
 		return DocPos(0, 0);
 	}
 
