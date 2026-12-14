@@ -351,7 +351,7 @@ struct TextEditorJulia {
 					auto secondEnd = getIdentifier(i, end);
 
 					if (matchesWord(i, secondEnd, second)) {
-						color = TextEditor::Color::declaration;
+						color = TextEditor::Color::keyword;
 						return secondEnd;
 					}
 				}
@@ -410,6 +410,9 @@ struct TextEditorJulia {
 
 			language.keywordBlocks.emplace_back("module", "end");
 			language.keywordBlocks.emplace_back("struct", "end");
+			language.keywordBlocks.emplace_back("mutable struct", "end");
+			language.keywordBlocks.emplace_back("abstract type", "end");
+			language.keywordBlocks.emplace_back("primitive type", "end");
 			language.keywordBlocks.emplace_back("function", "end");
 			language.keywordBlocks.emplace_back("let", "end");
 			language.keywordBlocks.emplace_back("do", "end");

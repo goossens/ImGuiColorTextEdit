@@ -92,9 +92,9 @@ void TrieAutoComplete::buildTrie() {
 	}
 
 	// add all identifiers in current document
-	editor->IterateIdentifiers([this](const std::string& identifier) {
+	editor->IterateTokens([this](const std::string& identifier) {
 		trie.insert(identifier);
-	});
+	}, TextEditor::Color::identifier);
 }
 
 

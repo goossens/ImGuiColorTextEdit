@@ -968,8 +968,7 @@ public:
 		std::unordered_map<uint8_t, std::string> preprocessorIndex2Marker;
 		std::unordered_map<uint8_t, std::unordered_set<uint8_t>> preprocessorStart2End;
 
-		std::unordered_map<std::string, uint8_t> codeblockMarker2Index;
-		std::unordered_map<uint8_t, std::string> codeblockIndex2Marker;
+		std::unordered_map<std::string, uint8_t> codeblockMarker2Id;
 		std::unordered_map<uint8_t, std::unordered_set<uint8_t>> codeblockStart2End;
 
 		// DEPRECATED in release 1.93.1:
@@ -1013,9 +1012,11 @@ public:
 	static const std::vector<std::string> GetRegisteredLanguages();
 
 	// iterate through identifiers identified by the colorizer (based on current language)
+	// this call is deprecated and will be removed in version 1.92.3
+	// please use IterateTokens(callback, TextEditor::Color::identifier) instead
 	inline void IterateIdentifiers(std::function<void(const std::string& identifier)> callback) const { document.iterateTokens(std::move(callback), Color::identifier); }
 
-	// iterate through tokens identified by the colorizer (based on current language)
+	// iterate through specified tokens identified by the colorizer (based on current language)
 	inline void IterateTokens(std::function<void(const std::string& identifier)> callback, Color color) const { document.iterateTokens(std::move(callback), color); }
 
 	// autocomplete state (acts as API between editor and outer application)
@@ -1653,6 +1654,7 @@ protected:
 		inline bool isLastLine(size_t line) const { return line == size() - 1; }
 		DocPos findPreviousNonWhiteSpace(DocPos from) const;
 		DocPos findNextNonWhiteSpace(DocPos from) const;
+		DocPos findEndOfToken(DocPos from, Color color) const;
 		inline bool isValidPos(DocPos pos) const { return pos.line < size() && pos.index <= at(pos.line).size(); }
 		DocPos normalizePos(DocPos pos) const;
 		inline size_t normalizeLine(size_t line) const { return line >= size() ? size() - 1 : line; }

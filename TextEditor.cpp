@@ -4949,6 +4949,22 @@ TextEditor::DocPos TextEditor::Document::findNextNonWhiteSpace(DocPos from) cons
 
 
 //
+//	TextEditor::Document::findEndOfToken
+//
+
+TextEditor::DocPos TextEditor::Document::findEndOfToken(DocPos from, Color color) const {
+	const auto& line = at(from.line);
+	auto index = from.index;
+
+	while (index < line.size() && line[index].color == color) {
+		index++;
+	}
+
+	return DocPos(from.line, index);
+}
+
+
+//
 //	TextEditor::Document::normalizePos
 //
 
@@ -5409,9 +5425,39 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 				Iterator tokenEnd;
 
 				// handle custom tokenizer (if we have one)
-				if (language->customTokenizer&& (tokenEnd = language->customTokenizer(tokenStart, lineEnd, color)) != tokenStart) {
+				if (language->customTokenizer && (tokenEnd = language->customTokenizer(tokenStart, lineEnd, color)) != tokenStart) {
 					const auto size = tokenEnd - tokenStart;
 					setColor(glyph, glyph + size, color);
+
+					// special handling for keywords as we need to determine if they are codeblock markers
+					if (color == Color::keyword) {
+						std::string keyword;
+						ImWchar lastCodepoint = IM_UNICODE_CODEPOINT_INVALID;
+
+						for (auto i = tokenStart; i < tokenEnd; i++) {
+							ImWchar codepoint = *i;
+
+							if (!language->caseSensitive) {
+								codepoint = CodePoint::toLower(codepoint);
+							}
+
+							char utf8[4];
+							auto utf8Size = CodePoint::write(utf8, codepoint);
+
+							// for multiword keywords, we compress internal whitespace sequences
+							if (!CodePoint::isWhiteSpace(codepoint) || !CodePoint::isWhiteSpace(lastCodepoint)) {
+								keyword.append(utf8, utf8Size);
+							}
+
+							lastCodepoint = codepoint;
+						}
+
+						// track as codeblock (if required)
+						if (language->codeblockMarker2Id.find(keyword) != language->codeblockMarker2Id.end()) {
+							glyph->blockMarker = language->codeblockMarker2Id.at(keyword);
+						}
+					}
+
 					glyph += size;
 
 				// do we have an identifier
@@ -5436,8 +5482,9 @@ TextEditor::LineState TextEditor::Colorizer::updateLine(Line& line) {
 					if (language->keywords.find(identifier) != language->keywords.end()) {
 						color = Color::keyword;
 
-						if (language->codeblockMarker2Index.find(identifier) != language->codeblockMarker2Index.end()) {
-							blockMarker = language->codeblockMarker2Index.at(identifier);
+						// track as codeblock (if required)
+						if (language->codeblockMarker2Id.find(identifier) != language->codeblockMarker2Id.end()) {
+							blockMarker = language->codeblockMarker2Id.at(identifier);
 						}
 
 					} else if (language->declarations.find(identifier) != language->declarations.end()) {
@@ -6031,8 +6078,9 @@ void TextEditor::CodeBlocks::processKeywordBasedBlocks(const Document& document)
 							lastBlock.end = DocPos(line, index);
 
 						} else {
-							// set end of block to end of keyword
-							lastBlock.end = DocPos(line, index + language->codeblockIndex2Marker.at(glyph.blockMarker).size());
+							// set end of block to end of keyword and skip keyword
+							lastBlock.end = document.findEndOfToken(DocPos(line, index), Color::keyword);
+							index = lastBlock.end.index - 1;
 						}
 
 						levels.pop_back();
@@ -12364,23 +12412,21 @@ static void completeLanguageDefinition(TextEditor::Language* language, const std
 			uint8_t start;
 			uint8_t end;
 
-			// setup mapping between keyword strings and internal index
-			if (language->codeblockMarker2Index.find(block.first) == language->codeblockMarker2Index.end()) {
+			// setup mapping between keyword strings and internal IDs
+			if (language->codeblockMarker2Id.find(block.first) == language->codeblockMarker2Id.end()) {
 				start = blockMarkerIndex++;
-				language->codeblockMarker2Index[block.first] = start;
-				language->codeblockIndex2Marker[start] = block.first;
+				language->codeblockMarker2Id[block.first] = start;
 
 			} else {
-				start = language->codeblockMarker2Index[block.first];
+				start = language->codeblockMarker2Id[block.first];
 			}
 
-			if (language->codeblockMarker2Index.find(block.second) == language->codeblockMarker2Index.end()) {
+			if (language->codeblockMarker2Id.find(block.second) == language->codeblockMarker2Id.end()) {
 				end = blockMarkerIndex++;
-				language->codeblockMarker2Index[block.second] = end;
-				language->codeblockIndex2Marker[end] = block.second;
+				language->codeblockMarker2Id[block.second] = end;
 
 			} else {
-				end = language->codeblockMarker2Index[block.second];
+				end = language->codeblockMarker2Id[block.second];
 			}
 
 			// build mapping between block starts and end

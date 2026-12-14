@@ -19,7 +19,7 @@ Currently the following languages are supported:
 - SQL
 - WGSL
 
-By default, the TextEditor includes all included languages and makes it a runtime choice to use them or not.
+By default, the TextEditor includes all provided languages and makes it a runtime choice to use them or not.
 If you want to slim down the TextEditor, you can change the included language definitions at compile time
 based on the content of the TextEditorLanguages.h file.
 
