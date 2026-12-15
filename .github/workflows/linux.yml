@@ -18,7 +18,6 @@ jobs:
       run: |
         sudo apt update
         sudo apt install xorg-dev libegl-dev libgl1-mesa-dev x11proto-core-dev libx11-dev
-        sudo apt install ninja-build
 
     - name: Configure
       run: 	cmake -B build -G "Ninja Multi-Config" -S example
