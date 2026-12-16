@@ -40,3 +40,6 @@ to fold text sections. This also needs to be setup in the Language object.
 
 Bracket, indentation, keyword and preprocessor block are also used to show codeblock lines on
 the left side of the text to easily visualize the start and end of a codeblock.
+
+Line folding markers optionally have an auto-hide feature (just like Visual Studio Code) that
+hides the markers when the cursor is not over the marker area or line number (default is off).

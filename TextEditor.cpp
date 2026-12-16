@@ -94,7 +94,7 @@ bool TextEditor::render(const char* title, const ImVec2& size, ImGuiChildFlags c
 		fontSize = ImGui::GetFontSize();
 		const auto& style = ImGui::GetStyle();
 		fontScaleDpi = style.FontScaleDpi;
-		glyphSize = ImVec2(ImGui::CalcTextSize("#").x, ImGui::GetTextLineHeightWithSpacing() * config.lineSpacing);
+		glyphSize = ImVec2(ImGui::CalcTextSize("#").x, std::floor(ImGui::GetTextLineHeightWithSpacing() * config.lineSpacing));
 
 		// determine current position and visible size
 		cursorScreenPos = ImGui::GetCursorScreenPos();
@@ -102,7 +102,7 @@ bool TextEditor::render(const char* title, const ImVec2& size, ImGuiChildFlags c
 
 		// determine horizontal offsets for folding indicator, line numbers, decorations and text
 		foldIndicatorLeftOffset = config.leftMargin * glyphSize.x;
-		foldIndicatorRightOffset = config.lineFolding ? foldIndicatorLeftOffset + glyphSize.x : foldIndicatorLeftOffset;
+		foldIndicatorRightOffset = config.lineFolding ? foldIndicatorLeftOffset + glyphSize.x * 1.5f: foldIndicatorLeftOffset;
 
 		lineNumberLeftOffset = foldIndicatorRightOffset;
 
@@ -867,8 +867,18 @@ void TextEditor::renderDecorations() {
 
 void TextEditor::renderFoldIndicators() {
 	if (config.lineFolding) {
-		const auto color = palette.get(Color::lineNumber);
-		const auto hoveredColor = palette.get(Color::currentLineNumber);
+		if (config.lineFoldingAutoHide) {
+			const auto increment = ImGui::GetIO().DeltaTime / lineFoldAlphaDuration;
+			const auto absoluteMousePos = ImGui::GetMousePos() - ImGui::GetWindowPos();
+			const auto overIndicators = (absoluteMousePos.x > 0.0f) && (absoluteMousePos.x < lineNumberRightOffset);
+			lineFoldAlpha = std::clamp(lineFoldAlpha + (overIndicators ? increment * 2.0f : -increment), 0.0f, 1.0f);
+
+		} else {
+			lineFoldAlpha = 1.0f;
+		}
+
+		const auto color = ImGui::GetColorU32(palette.get(Color::lineNumber), lineFoldAlpha);
+		const auto hoveredColor = ImGui::GetColorU32(palette.get(Color::currentLineNumber), lineFoldAlpha);
 		const auto size = fontSize * 0.25f;
 
 		for (size_t i = firstVisibleRow; i <= lastVisibleRow; i++) {
@@ -878,11 +888,11 @@ void TextEditor::renderFoldIndicators() {
 			if (typeSetter[i].section == 0) {
 				if (foldingState == FoldingState::foldable || foldingState == FoldingState::folded) {
 					const auto center = ImVec2(
-						ImGui::GetWindowPos().x + foldIndicatorLeftOffset,
+						ImGui::GetWindowPos().x + foldIndicatorLeftOffset + (foldIndicatorRightOffset - foldIndicatorLeftOffset) * 0.5f,
 						cursorScreenPos.y + glyphSize.y * i + fontSize / 2.0f);
 
-					const auto topLeft = center - ImVec2(glyphSize.x / 2.0f, fontSize / 2.0f);
-					const auto bottomRight = center + ImVec2(glyphSize.x / 2.0f, fontSize / 2.0f);
+					const auto topLeft = center - ImVec2(glyphSize.x * 0.5f, fontSize * 0.5f);
+					const auto bottomRight = center + ImVec2(glyphSize.x * 0.5f, fontSize * 0.5f);
 					const auto isHovered = ImGui::IsMouseHoveringRect(topLeft, bottomRight);
 
 					if (foldingState == FoldingState::foldable) {

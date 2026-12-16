@@ -152,12 +152,15 @@ Editor::Editor() {
 	// setup text editor with demo text
 	originalText = demo;
 	editor.SetText(demo);
+	editor.SetLineSpacing(1.25f);
 	version = editor.GetUndoIndex();
 	filename = "untitled.cpp";
 
 	setLanguageByName("C++");
 
 	editor.RegisterLanguage("Rainbow", Rainbow::getDefinition, {".rainbow"});
+	editor.SetLineFoldingEnabled(true);
+	editor.SetLineFoldingAutoHideEnabled(true);
 	editor.SetShowMiniMapEnabled(true);
 	editor.SetFocus();
 
@@ -507,6 +510,7 @@ void Editor::renderMenuBar() {
 			flag = editor.IsOverwriteEnabled(); if (ImGui::MenuItem("Overwrite", nullptr, &flag)) { editor.SetOverwriteEnabled(flag); };
 			flag = editor.IsWordWrapEnabled(); if (ImGui::MenuItem("Word Wrap", nullptr, &flag)) { editor.SetWordWrapEnabled(flag); };
 			flag = editor.IsLineFoldingEnabled(); if (ImGui::MenuItem("Line Folding", nullptr, &flag)) { editor.SetLineFoldingEnabled(flag); };
+			flag = editor.IsLineFoldingAutoHideEnabled(); if (ImGui::MenuItem("Line Folding Auto Hide", nullptr, &flag)) { editor.SetLineFoldingAutoHideEnabled(flag); };
 			flag = editor.IsAutoIndentEnabled(); if (ImGui::MenuItem("Auto Indent", nullptr, &flag)) { editor.SetAutoIndentEnabled(flag); };
 			flag = editor.IsInsertSpacesOnTabs(); if (ImGui::MenuItem("Insert Spaces on Tabs", nullptr, &flag)) { editor.SetInsertSpacesOnTabs(flag); };
 			flag = editor.IsShowWhitespacesEnabled(); if (ImGui::MenuItem("Show Whitespaces", nullptr, &flag)) { editor.SetShowWhitespacesEnabled(flag); };

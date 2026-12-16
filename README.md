@@ -80,6 +80,7 @@ to register other language definitions.
 - Has support for configurable word wrap (see [description](docs/wordwrap.md), default is off).
 - Supports optional line folding like Visual Studio Code (default is off).
 - Folding works on brackets (for all languages), on indentation for languages like Python and on keywords for languages like Lua (see [documentation](docs/lineFolding.md) for details).
+- Folding has an optional auto-hide feature (just like Visual Studio Code) that hide the markers when the cursor is not over the marker or line number (default is off).
 - Provides optional autocomplete framework (see [documentation](docs/autocomplete.md) for details, default is off).
 - Has marker API to specify lines and/or line numbers to highlight and optional show tooltips (see [example](docs/markers.md)).
 - Has squiggle API to underline or highlight parts of the text like Visual Studio Code and optional show tooltips (see [example](docs/squiggles.md)).
