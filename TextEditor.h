@@ -2248,7 +2248,6 @@ protected:
 
 	// update editor state after changes caused by API calls or user interactions
 	bool updateState();
-	void preserveScrolling();
 
 	// keyboard and mouse interactions
 	void handleKeyboardInputs();
@@ -2313,6 +2312,7 @@ protected:
 	// scrolling support
 	void setCursor(DocPos pos);
 	void scrollToLine(size_t line, Scroll alignment, float fraction=0.0f);
+	void preserveScrolling();
 	void handlePossibleScrolling();
 	void makeCursorVisible();
 	void resetScrolling();
@@ -2471,10 +2471,10 @@ protected:
 	float smoothScrollTargetY = -1.0f;
 	float smoothScrollTime = 0.0f;
 	static constexpr float smoothScrollDuration = 0.3f;
-	bool resetDearImGuiScrolling = false;
-
+	bool oldLineFolding = false;
 	bool oldWordWrap = false;
 	size_t oldWordWrapColumns = 0;
+	bool resetDearImGuiScrolling = false;
 
 	size_t decoratorWidth = 0;
 	std::function<void(Decorator&)> decoratorCallback;

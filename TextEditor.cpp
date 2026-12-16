@@ -63,9 +63,6 @@ bool TextEditor::render(const char* title, const ImVec2& size, ImGuiChildFlags c
 			ImGui::SetNextWindowFocus();
 			focusOnEditor = false;
 		}
-
-	} else {
-		firstFrame = false;
 	}
 
 	// cancel any previously unfinish transaction aggregations
@@ -79,6 +76,9 @@ bool TextEditor::render(const char* title, const ImVec2& size, ImGuiChildFlags c
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(palette.get(Color::background)));
 
 	if (ImGui::BeginChild(title, size, childFlags, windowFlags)) {
+		// special handling for scrolling after linefold or wordwrap configuration changes
+		preserveScrolling();
+
 		// perform last part of scrolling reset here (as it requires the correct Dear ImGui context)
 		if (resetDearImGuiScrolling) {
 			ImGui::SetScrollX(0.0f);
@@ -263,6 +263,7 @@ bool TextEditor::render(const char* title, const ImVec2& size, ImGuiChildFlags c
 		transactions.cancelAggregation();
 	}
 
+	firstFrame = false;
 	return documentChanged;
 }
 
@@ -1200,7 +1201,6 @@ void TextEditor::renderPopups() {
 bool TextEditor::updateState() {
 	// this function gets called to handle possible changes caused by the API or user interactions
 	// the overlays determine what they need to do to update their state (could be nothing)
-	preserveScrolling();
 	colorizer.update(config, document);
 	bracketeer.update(config, document);
 	codeBlocks.update(config, document);
@@ -1251,31 +1251,6 @@ bool TextEditor::updateState() {
 	totalSize = ImVec2(width, height);
 
 	return documentChanged;
-}
-
-
-//
-//	TextEditor::preserveScrolling
-//
-
-void TextEditor::preserveScrolling() {
-	// this only applies when wordwrap settings are changed
-	if (oldWordWrap != config.wordWrap || (oldWordWrap && oldWordWrapColumns != config.wordWrapColumns)) {
-		// see if we can scroll to preserve the first visible line
-		// but we ensure rows are in bounds and we don't overrule outstanding scroll requests
-		if (firstVisibleRow < typeSetter.size() &&
-			scrollToLineNumber == invalidIndex &&
-			scrollToDocPos.line == invalidIndex) {
-
-			float unused;
-			const auto firstVisibleLineFraction = std::modf(ImGui::GetScrollY() / glyphSize.y, &unused);
-			const auto previousFirstLine = visPos2DocPos(VisPos(firstVisibleRow, 0)).line;
-			scrollToLine(previousFirstLine, Scroll::alignTop, firstVisibleLineFraction);
-		}
-	}
-
-	oldWordWrap = config.wordWrap;
-	oldWordWrapColumns = config.wordWrapColumns;
 }
 
 
@@ -2208,6 +2183,36 @@ void TextEditor::scrollToLine(size_t line, Scroll alignment, float fraction) {
 
 	if (config.lineFolding) {
 		lineFold.unfoldAroundLine(document, line);
+	}
+}
+
+
+//
+//	TextEditor::preserveScrolling
+//
+
+void TextEditor::preserveScrolling() {
+	// this only applies when linefolding or wordwrap settings are changed
+	if (oldLineFolding != config.lineFolding ||
+		oldWordWrap != config.wordWrap ||
+		(oldWordWrap && oldWordWrapColumns != config.wordWrapColumns)) {
+
+		// see if we can scroll to preserve the first visible line
+		// but we ensure state is correct and we don't overrule outstanding scroll requests
+		if (!firstFrame &&
+			!document.isUpdated() &&
+			scrollToLineNumber == invalidIndex &&
+			scrollToDocPos.line == invalidIndex) {
+
+			float unused;
+			const auto firstVisibleLineFraction = std::modf(ImGui::GetScrollY() / glyphSize.y, &unused);
+			const auto previousFirstLine = visPos2DocPos(VisPos(firstVisibleRow, 0)).line;
+			scrollToLine(previousFirstLine, Scroll::alignTop, firstVisibleLineFraction);
+		}
+
+		oldLineFolding = config.lineFolding;
+		oldWordWrap = config.wordWrap;
+		oldWordWrapColumns = config.wordWrapColumns;
 	}
 }
 
